@@ -34,11 +34,15 @@ import {
 } from './infiniteIslands.js';
 import { MapRenderer, FOG_CELL_SIZE } from './mapRenderer.js';
 import { WorldRenderer } from './worldRenderer.js';
-
-// Permanent save key — NEVER rename this across updates! Always migrate/default new fields inside loadGame().
-const SAVE_KEY = 'narnia_dragon_quest_v3';
-const BACKUP_SAVE_KEY = 'narnia_dragon_quest_backup';
-const LEGACY_SAVE_KEYS = ['narnia_voyage_v2', 'narnia_map_adventure_v1'];
+import {
+  SAVE_KEY,
+  scoreSaveProgress,
+  readBestLocalSave,
+  readSaveFromIDB,
+  persistSaveEverywhere,
+  requestPersistentBrowserStorage,
+  isLocalStorageWritable
+} from './saveStorage.js';
 
 class NarniaGame {
   constructor() {
@@ -69,81 +73,58 @@ class NarniaGame {
     this.bindUI();
     this.bindInputs();
 
-    // Auto-migrate any older save from previous versions & show Continue Adventure prominently!
+    // Ask browser for durable persistent storage so Safari/Chrome don't evict saves
+    requestPersistentBrowserStorage();
+    this.storageAvailable = isLocalStorageWritable();
+
+    // Auto-migrate any older save from localStorage AND check IndexedDB backup if localStorage was cleared!
     const existingSave = this.peekSavedData();
     if (existingSave) {
       this.refreshTitleSaveUI(existingSave);
     }
+    this.restoreFromIDBIfNeeded(existingSave);
 
-    // Automatically save progress right before closing or refreshing the browser tab!
-    window.addEventListener('beforeunload', () => {
+    // Automatically save progress on tab close, refresh, app switch, or page hide (works on Chrome, Safari & iPad!)
+    const safeAutoSave = () => {
       if (this.started && !this.state.gameOver) {
         this.saveGame();
       }
+    };
+    window.addEventListener('beforeunload', safeAutoSave);
+    window.addEventListener('pagehide', safeAutoSave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') safeAutoSave();
     });
 
-    // Periodic gentle auto-save every 12 seconds while playing so progress is never lost
+    // Periodic auto-save every 5 seconds while playing so progress is always up to date!
     setInterval(() => {
       if (this.started && !this.state.gameOver && !this.state.pinchWarning) {
         this.saveGame();
       }
-    }, 12000);
+    }, 5000);
 
     requestAnimationFrame((now) => this.loop(now));
   }
 
-  scoreSaveProgress(s) {
-    if (!s || typeof s !== 'object') return -1;
-    return (
-      (Array.isArray(s.collectedTreasures) ? s.collectedTreasures.length : 0) * 10 +
-      (Array.isArray(s.collectedIslandTreasures) ? s.collectedIslandTreasures.length : 0) * 10 +
-      (Array.isArray(s.defeatedDragons) ? s.defeatedDragons.length : 0) * 8 +
-      (Array.isArray(s.discoveredIslands) ? s.discoveredIslands.length : 0) * 5 +
-      (Array.isArray(s.collectedKeyIds) ? s.collectedKeyIds.length : 0) * 4 +
-      (Array.isArray(s.collectedAcorns) ? s.collectedAcorns.length : 0) +
-      (s.skills ? Object.keys(s.skills).length * 6 : 0)
-    );
-  }
-
-  // Safely read current save, automatically recovering richer legacy v1/v2 or backup saves if v3 is empty!
-  peekSavedData() {
+  async restoreFromIDBIfNeeded(localSave) {
     try {
-      const candidates = [SAVE_KEY, ...LEGACY_SAVE_KEYS, BACKUP_SAVE_KEY];
-      let best = null;
-      let bestScore = -1;
-      let bestKey = null;
-      let primary = null;
-
-      for (const k of candidates) {
-        const raw = localStorage.getItem(k);
-        if (!raw) continue;
-        try {
-          const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== 'object') continue;
-          const sc = this.scoreSaveProgress(parsed);
-          if (k === SAVE_KEY) primary = { parsed, sc };
-          if (sc > bestScore) {
-            best = parsed;
-            bestScore = sc;
-            bestKey = k;
-          }
-        } catch {
-          // Ignore malformed entry
+      const idbSave = await readSaveFromIDB();
+      if (!idbSave) return;
+      const localScore = localSave ? scoreSaveProgress(localSave) : -1;
+      const idbScore = scoreSaveProgress(idbSave);
+      if (idbScore > localScore && (!localSave || localScore <= 0)) {
+        persistSaveEverywhere(idbSave);
+        if (!this.started) {
+          this.refreshTitleSaveUI(idbSave);
         }
-      }
-
-      // If primary SAVE_KEY exists and has real progress, use it; otherwise recover the richest legacy/backup save!
-      if (primary && primary.sc > 0) return primary.parsed;
-      if (best) {
-        if (bestKey !== SAVE_KEY) {
-          localStorage.setItem(SAVE_KEY, JSON.stringify(best));
-        }
-        return best;
       }
     } catch {
-      // Ignore storage errors
+      // Ignore IDB errors
     }
-    return null;
+  }
+
+  peekSavedData() {
+    return readBestLocalSave();
   }
 
   refreshTitleSaveUI(savedData) {
@@ -301,6 +282,7 @@ class NarniaGame {
         }
       }
       const data = {
+        savedAt: Date.now(),
         player: this.state.player,
         ship: this.state.ship,
         inBoat: this.state.inBoat,
@@ -326,22 +308,21 @@ class NarniaGame {
         waypoint: this.state.waypoint,
         victoryShown: this.state.victoryShown
       };
-      const serialized = JSON.stringify(data);
-      localStorage.setItem(SAVE_KEY, serialized);
-      // Keep a rolling backup whenever the player has real progress
-      const hasProgress =
-        this.state.collectedTreasures.length > 0 ||
-        this.state.collectedIslandTreasures.length > 0 ||
-        this.state.collectedAcorns.length > 0 ||
-        this.state.discoveredIslands.length > 0 ||
-        this.state.defeatedDragons.length > 0 ||
-        this.state.collectedKeyIds.length > 0;
-      if (hasProgress) {
-        localStorage.setItem(BACKUP_SAVE_KEY, serialized);
-      }
+      const ok = persistSaveEverywhere(data);
+      if (ok) this.flashSavedIndicator();
     } catch {
       // Ignore storage quota errors
     }
+  }
+
+  flashSavedIndicator() {
+    const btn = document.getElementById('btnSave');
+    if (!btn) return;
+    btn.textContent = '💾 Saved ✓';
+    clearTimeout(this.saveFlashTimer);
+    this.saveFlashTimer = setTimeout(() => {
+      btn.textContent = '💾 Save';
+    }, 1400);
   }
 
   applySaveData(data) {
@@ -873,6 +854,9 @@ class NarniaGame {
     document.getElementById('hud').classList.remove('hidden');
     this.snapCamera();
     this.updateHUD();
+    if (!this.storageAvailable) {
+      this.showToast('⚠️', 'Private Mode Detected', 'Your browser is blocking auto-save. Use a normal window or ⬇️ Export Save inside Log (R)!');
+    }
   }
 
   snapCamera() {
