@@ -18,6 +18,7 @@ import {
   isInWater,
   isOnBridge,
   canShipFloatAt,
+  getBlockingLockedIsland,
   findNearestLandingSpot,
   getRegionAt,
   generateWorldProps
@@ -26,7 +27,8 @@ import {
   getIslandsInRect,
   getIslandAtPoint,
   getIslandById,
-  findNearestUndiscoveredIsland
+  findNearestUndiscoveredIsland,
+  getSeaHazardsInRect
 } from './infiniteIslands.js';
 import { MapRenderer, FOG_CELL_SIZE } from './mapRenderer.js';
 import { WorldRenderer } from './worldRenderer.js';
@@ -84,10 +86,17 @@ class NarniaGame {
         x: SHIP_START.x,
         y: SHIP_START.y,
         angle: 0,
-        moving: false
+        moving: false,
+        hull: 3,
+        maxHull: 3
       },
       inBoat: false,
       shipWake: [],
+      pinchTimer: 0,
+      pinchWarning: 0,
+      hullInvuln: 0,
+      barrierCooldown: 0,
+      gameOver: false,
       camera: { x: 0, y: 1500 },
       mapView: { cx: WORLD_WIDTH * 0.52, cy: WORLD_HEIGHT * 0.5, zoom: 0.27 },
       fogSet,
@@ -384,6 +393,44 @@ class NarniaGame {
 
     document.getElementById('btnJournal').addEventListener('click', () => this.toggleJournal());
     document.getElementById('btnCloseJournal').addEventListener('click', () => this.toggleJournal(false));
+
+    document.getElementById('btnSave').addEventListener('click', () => {
+      if (this.state.gameOver) return;
+      if (this.state.pinchWarning > 0) {
+        this.showToast('⚠️', 'Cannot Save While Crushed!', 'Steer clear of moving islands first!');
+        return;
+      }
+      this.sound.init();
+      this.saveGame();
+      this.sound.playSaveChime();
+      this.showToast('💾', 'Adventure Saved!', 'If you get shipwrecked or defeated, you can Retry From Last Save!');
+    });
+
+    document.getElementById('btnRetrySave').addEventListener('click', () => {
+      document.getElementById('gameOverModal').classList.remove('visible');
+      this.sound.init();
+      if (!this.loadGame()) {
+        this.state = this.createFreshState();
+      }
+      this.state.gameOver = false;
+      this.state.pinchTimer = 0;
+      this.state.pinchWarning = 0;
+      this.state.player.hp = Math.max(1, this.state.player.hp || this.state.player.maxHp);
+      this.state.ship.hull = Math.max(1, this.state.ship.hull || 3);
+      this.snapCamera();
+      this.updateHUD();
+      this.sound.playDiscoverLandmark();
+      this.showToast('💾', 'Loaded Last Save!', 'Good luck on your next attempt, brave captain!');
+    });
+
+    document.getElementById('btnGameOverNew').addEventListener('click', () => {
+      document.getElementById('gameOverModal').classList.remove('visible');
+      this.state = this.createFreshState();
+      this.saveGame();
+      this.snapCamera();
+      this.updateHUD();
+      this.sound.playDiscoverLandmark();
+    });
 
     document.getElementById('btnCompass').addEventListener('click', () => this.triggerFireflyGuide());
 
@@ -855,8 +902,66 @@ class NarniaGame {
     this.saveGame();
   }
 
+  getTotalTreasures() {
+    return this.state.collectedTreasures.length + this.state.collectedIslandTreasures.length;
+  }
+
+  checkTreasureMilestones(prevTotal) {
+    const now = this.getTotalTreasures();
+    if (prevTotal < 2 && now >= 2) {
+      this.sound.playUnlockLair();
+      this.showToast('✨', 'Medium Islands Unlocked!', 'You found 2 Treasures! Purple sea barriers around Medium Islands are broken!');
+    } else if (prevTotal < 5 && now >= 5) {
+      this.sound.playUnlockLair();
+      this.showToast('✨', 'Grand Fortress Isles Unlocked!', '5 Treasures hunted! Massive Grand Fortress Islands are now open to sail!');
+    } else if (prevTotal < 9 && now >= 9) {
+      this.sound.playUnlockLair();
+      this.showToast('✨', 'Mythic Titan Isles Unlocked!', '9 Treasures hunted! The biggest Mythic Dragon Islands in the Eastern Sea are open!');
+    }
+  }
+
+  triggerGameOver(icon, title, reason) {
+    if (this.state.gameOver) return;
+    this.state.gameOver = true;
+    this.state.moveTarget = null;
+    this.sound.playShipwreck();
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    this.spawnBurst(px, py, '#ef4444', 44);
+    this.spawnBurst(px, py, '#f59e0b', 30);
+
+    document.getElementById('gameOverIcon').textContent = icon;
+    document.getElementById('gameOverTitle').textContent = title;
+    document.getElementById('gameOverReason').textContent = reason;
+    document.getElementById('gameOverStats').innerHTML = `
+      <div class="feature-pill">🏆 ${this.getTotalTreasures()} Treasures</div>
+      <div class="feature-pill">🐉 ${this.state.defeatedDragons.length} Dragons Slain</div>
+      <div class="feature-pill">🏝️ ${this.state.discoveredIslands.length} Islands</div>
+      <div class="feature-pill">🌰 ${this.state.acornBalance} Acorns</div>
+    `;
+    document.getElementById('gameOverModal').classList.add('visible');
+  }
+
+  damageShipHull(amount = 1, reason = 'The Dawn Treader’s hull broke apart in the treacherous sea!') {
+    if (this.state.hullInvuln > 0 || this.state.gameOver) return;
+    if (this.state.shieldTimer > 0) {
+      this.sound.playShieldBlock();
+      this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 52, 'SHIELDED!', '#fde047');
+      return;
+    }
+    this.state.ship.hull = Math.max(0, (this.state.ship.hull ?? 3) - amount);
+    this.state.hullInvuln = 1.45;
+    this.sound.playHullCreak();
+    this.spawnBurst(this.state.ship.x, this.state.ship.y, '#fbbf24', 18);
+    this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 52, '-1 ⛵ HULL!', '#fca5a5');
+    this.updateHUD();
+    if (this.state.ship.hull <= 0) {
+      this.triggerGameOver('💥 ⛵ 🌊', 'Shipwrecked!', reason);
+    }
+  }
+
   damagePlayer(amount = 1) {
-    if (this.state.invulnTimer > 0) return;
+    if (this.state.invulnTimer > 0 || this.state.gameOver) return;
     if (this.state.shieldTimer > 0) {
       this.sound.playShieldBlock();
       const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
@@ -875,34 +980,11 @@ class NarniaGame {
     this.updateHUD();
 
     if (this.state.player.hp <= 0) {
-      // Kid-friendly Aslan Rescue! Restore full health & move to nearest safe spot
-      this.state.player.hp = this.state.player.maxHp;
-      this.state.invulnTimer = 2.0;
-      this.state.projectiles = [];
-      this.state.moveTarget = null;
-
-      // Reset nearby active dragons back to their home & full HP so battle is fresh
-      for (const dr of this.state.activeDragons) {
-        if (dr.hp > 0) {
-          dr.x = dr.homeX;
-          dr.y = dr.homeY;
-          dr.hp = dr.maxHp;
-        }
-      }
-
-      const curIsl = getIslandAtPoint(px, py, 30);
-      if (curIsl && curIsl.dock) {
-        this.state.inBoat = false;
-        this.state.player.x = curIsl.dock.landX;
-        this.state.player.y = curIsl.dock.landY;
-      } else if (!this.state.inBoat) {
-        this.state.player.x = 470;
-        this.state.player.y = 2050;
-      }
-      this.snapCamera();
-      this.sound.playDiscoverLandmark();
-      this.updateHUD();
-      this.showToast('🦁', 'Aslan Restored Your Courage!', 'Full Hearts restored! Try unlocking a Battle Skill [K] and challenge the dragon again!');
+      this.triggerGameOver(
+        '🐉 💔 ⚔️',
+        'Defeated in Battle!',
+        'The dragon overwhelmed you! Unlock stronger Acorn Skills (K) or deflect fireballs with [F] and try again!'
+      );
     }
   }
 
@@ -1120,9 +1202,21 @@ class NarniaGame {
       }
     }
 
-    const nearbyIslands = getIslandsInRect(clickX - 500, clickY - 500, clickX + 500, clickY + 500);
+    const nearbyIslands = getIslandsInRect(clickX - 500, clickY - 500, clickX + 500, clickY + 500, this.time);
     for (const isl of nearbyIslands) {
       if (Math.hypot(clickX - isl.cx, clickY - isl.cy) < Math.max(isl.baseRadius, hitWorldRadius)) {
+        const locked = this.getTotalTreasures() < (isl.requiredTreasures || 0);
+        if (locked) {
+          this.sound.playBarrierBounce();
+          this.state.selectedLandmarkId = null;
+          this.state.selectedIslandId = null;
+          document.getElementById('lmIcon').textContent = '🔒';
+          document.getElementById('lmName').textContent = `${isl.sizeLabel} (Sealed)`;
+          document.getElementById('lmDesc').textContent = `Hunt ${isl.requiredTreasures} Total Treasures to break the sea barrier (You have ${this.getTotalTreasures()}/${isl.requiredTreasures}).`;
+          document.getElementById('btnFastTravel').classList.add('hidden');
+          document.getElementById('landmarkCard').classList.remove('hidden');
+          return;
+        }
         const discovered = this.state.discoveredIslands.includes(isl.id);
         this.sound.playPinDrop();
         if (discovered) {
@@ -1136,7 +1230,7 @@ class NarniaGame {
             : '';
           document.getElementById('lmIcon').textContent = '🏝️';
           document.getElementById('lmName').textContent = isl.name;
-          document.getElementById('lmDesc').textContent = `${isl.biome.label} • ${foundCount}/${isl.treasures.length} Loot${lairTxt}`;
+          document.getElementById('lmDesc').textContent = `${isl.sizeLabel} • ${foundCount}/${isl.treasures.length} Loot${lairTxt}`;
           document.getElementById('btnFastTravel').textContent = '⛵ Sail Here';
           document.getElementById('btnFastTravel').classList.remove('hidden');
           document.getElementById('landmarkCard').classList.remove('hidden');
@@ -1185,11 +1279,22 @@ class NarniaGame {
     this.state.moveTarget = null;
     this.state.player.x = landing.x;
     this.state.player.y = landing.y;
+    this.state.pinchTimer = 0;
+    this.state.pinchWarning = 0;
     this.sound.playAnchor();
     this.spawnBurst(landing.x, landing.y, '#fef08a', 20);
+    if (landing.label === 'Dawn Treader Pier' || landing.label === 'Cair Paravel Shore') {
+      this.state.ship.hull = this.state.ship.maxHull || 3;
+    }
     if (landing.island) this.discoverIslandIfNew(landing.island);
     this.updateHUD();
-    this.showToast('⚓', `Landed at ${landing.label}!`, 'Find the 🗝️ Key to unlock the Dragon Lair & dig Red X treasure!');
+    this.showToast(
+      '⚓',
+      `Landed at ${landing.label}!`,
+      landing.label === 'Dawn Treader Pier'
+        ? 'Ship Hull repaired to full! Explore Cair Paravel or sail back out anytime!'
+        : 'Find the 🗝️ Key to unlock the Dragon Lair & dig Red X treasure!'
+    );
     this.saveGame();
   }
 
@@ -1421,6 +1526,7 @@ class NarniaGame {
     if (item.type === 'island_treasure') {
       const tr = item.data;
       if (this.state.collectedIslandTreasures.includes(tr.id)) return;
+      const prevTotal = this.getTotalTreasures();
       if (tr.method === 'dig') this.sound.playDig();
       this.state.collectedIslandTreasures.push(tr.id);
       this.state.acornBalance += 2;
@@ -1429,6 +1535,7 @@ class NarniaGame {
       this.spawnBurst(tr.x, tr.y - 10, '#facc15', 38);
       this.spawnBurst(tr.x, tr.y - 10, '#67e8f9', 18);
       this.showToast(tr.icon, `Island Treasure: ${tr.name}!`, `${tr.story} (+2 🌰 Acorns & Full Hearts!)`);
+      this.checkTreasureMilestones(prevTotal);
       this.updateHUD();
       this.saveGame();
       return;
@@ -1519,6 +1626,7 @@ class NarniaGame {
 
   collectTreasure(tr) {
     if (this.state.collectedTreasures.includes(tr.id)) return;
+    const prevTotal = this.getTotalTreasures();
     this.state.collectedTreasures.push(tr.id);
     if (!this.state.revealedTreasures.includes(tr.id)) this.state.revealedTreasures.push(tr.id);
     if (this.state.waypoint && Math.hypot(this.state.waypoint.x - tr.x, this.state.waypoint.y - tr.y) < 95) {
@@ -1530,6 +1638,7 @@ class NarniaGame {
     this.sound.playTreasureFanfare();
     this.spawnBurst(tr.x, tr.y - 10, '#facc15', 42);
     this.showToast(tr.icon, `Royal Treasure: ${tr.name}!`, `${tr.story} (+3 🌰 Acorns & Full Hearts!)`);
+    this.checkTreasureMilestones(prevTotal);
     this.updateHUD();
     this.saveGame();
 
@@ -1599,22 +1708,32 @@ class NarniaGame {
   updateHUD() {
     const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
     const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
-    const reg = getRegionAt(px, py);
+    const reg = getRegionAt(px, py, this.time);
 
     document.getElementById('regionName').textContent = this.state.inBoat ? '⛵ Great Eastern Sea' : reg.name;
     document.getElementById('regionSub').textContent = this.state.inBoat
-      ? 'Sailing the Dawn Treader — Infinite Dragon Islands!'
+      ? 'Watch out for Moving Islands, Whirlpools & Sealed Isles!'
       : reg.subtitle;
 
-    // Hearts bar
+    // Hearts bar & Ship Hull bar
     const full = Math.max(0, this.state.player.hp);
     const empty = Math.max(0, this.state.player.maxHp - full);
     document.getElementById('heartsBar').textContent = '❤️'.repeat(full) + '🖤'.repeat(empty);
 
+    const hullEl = document.getElementById('hullBar');
+    if (this.state.inBoat) {
+      const h = Math.max(0, this.state.ship.hull ?? 3);
+      const mh = this.state.ship.maxHull || 3;
+      hullEl.textContent = '⛵'.repeat(h) + '✖️'.repeat(Math.max(0, mh - h));
+      hullEl.classList.remove('hidden');
+    } else {
+      hullEl.classList.add('hidden');
+    }
+
+    document.getElementById('statTreasures').textContent = `${this.getTotalTreasures()}`;
     document.getElementById('statKeys').textContent = `${this.state.keysHeld}`;
     document.getElementById('statAcorns').textContent = `${this.state.acornBalance}`;
     document.getElementById('statDragons').textContent = `${this.state.defeatedDragons.length}`;
-    document.getElementById('statTreasures').textContent = `${this.state.collectedTreasures.length} / ${TREASURES.length}`;
     document.getElementById('statIslands').textContent = `${this.state.discoveredIslands.length}`;
 
     // Highlight Skills button & Acorn pill whenever player can afford an upgrade!
@@ -1652,7 +1771,7 @@ class NarniaGame {
   }
 
   canStandAt(x, y) {
-    if (isInWater(x, y)) return false;
+    if (isInWater(x, y, this.time)) return false;
     if (x >= 0 && x <= WORLD_WIDTH && y >= 0 && y <= WORLD_HEIGHT) {
       for (const t of this.props.trees) {
         if (Math.hypot(x - t.x, y - t.y) < t.radius + 10) return false;
@@ -1661,7 +1780,7 @@ class NarniaGame {
         if (Math.hypot(x - rk.x, y - rk.y) < rk.r + 8) return false;
       }
     }
-    const isl = getIslandAtPoint(x, y, 6);
+    const isl = getIslandAtPoint(x, y, 6, this.time);
     if (isl) {
       for (const t of isl.trees) {
         if (Math.hypot(x - t.x, y - t.y) < t.radius + 10) return false;
@@ -1682,6 +1801,9 @@ class NarniaGame {
     }
     if (this.state.shieldTimer > 0) this.state.shieldTimer = Math.max(0, this.state.shieldTimer - dt);
     if (this.state.invulnTimer > 0) this.state.invulnTimer = Math.max(0, this.state.invulnTimer - dt);
+    if (this.state.hullInvuln > 0) this.state.hullInvuln = Math.max(0, this.state.hullInvuln - dt);
+    if (this.state.barrierCooldown > 0) this.state.barrierCooldown = Math.max(0, this.state.barrierCooldown - dt);
+    if (this.state.pinchWarning > 0) this.state.pinchWarning = Math.max(0, this.state.pinchWarning - dt);
     if (this.state.dashTimer > 0) this.state.dashTimer = Math.max(0, this.state.dashTimer - dt);
 
     // Update particles, slashes, wake, floating texts
@@ -1704,13 +1826,27 @@ class NarniaGame {
       if (this.state.shipWake[i].life <= 0) this.state.shipWake.splice(i, 1);
     }
 
-    if (!this.started || this.state.mapOpen || this.state.journalOpen || this.state.skillsOpen || this.state.activeDialogue) {
+    if (!this.started || this.state.gameOver || this.state.mapOpen || this.state.journalOpen || this.state.skillsOpen || this.state.activeDialogue) {
       this.state.player.moving = false;
       this.state.ship.moving = false;
       return;
     }
 
     this.updateSkillBarUI();
+    const totalTreasures = this.getTotalTreasures();
+
+    // If standing on a drifting island, smoothly carry explorer + moored ship with the island!
+    if (!this.state.inBoat) {
+      const standingIsl = getIslandAtPoint(this.state.player.x, this.state.player.y, 12, this.time);
+      if (standingIsl && standingIsl.driftAmp > 0) {
+        this.state.player.x += standingIsl.vx * dt;
+        this.state.player.y += standingIsl.vy * dt;
+        if (Math.hypot(this.state.ship.x - standingIsl.cx, this.state.ship.y - standingIsl.cy) < standingIsl.maxRadius + 190) {
+          this.state.ship.x += standingIsl.vx * dt;
+          this.state.ship.y += standingIsl.vy * dt;
+        }
+      }
+    }
 
     const activeX = this.state.inBoat ? this.state.ship.x : this.state.player.x;
     const activeY = this.state.inBoat ? this.state.ship.y : this.state.player.y;
@@ -1740,10 +1876,26 @@ class NarniaGame {
         dx /= len; dy /= len;
         const nx = this.state.ship.x + dx * shipSpeed * dt;
         const ny = this.state.ship.y + dy * shipSpeed * dt;
-        if (canShipFloatAt(nx, ny)) { this.state.ship.x = nx; this.state.ship.y = ny; moved = true; }
-        else if (canShipFloatAt(nx, this.state.ship.y)) { this.state.ship.x = nx; moved = true; }
-        else if (canShipFloatAt(this.state.ship.x, ny)) { this.state.ship.y = ny; moved = true; }
-        else this.state.moveTarget = null;
+        if (canShipFloatAt(nx, ny, this.time, totalTreasures)) { this.state.ship.x = nx; this.state.ship.y = ny; moved = true; }
+        else if (canShipFloatAt(nx, this.state.ship.y, this.time, totalTreasures)) { this.state.ship.x = nx; moved = true; }
+        else if (canShipFloatAt(this.state.ship.x, ny, this.time, totalTreasures)) { this.state.ship.y = ny; moved = true; }
+        else {
+          this.state.moveTarget = null;
+          // Check if blocked by a Treasure-Gated Bigger Island!
+          if (this.state.barrierCooldown <= 0) {
+            const lockedIsl = getBlockingLockedIsland(nx, ny, this.time, totalTreasures);
+            if (lockedIsl) {
+              this.state.barrierCooldown = 2.2;
+              this.sound.playBarrierBounce();
+              this.spawnBurst(this.state.ship.x, this.state.ship.y, '#c084fc', 16);
+              this.showToast(
+                '🔒',
+                `${lockedIsl.sizeLabel} Sealed!`,
+                `Hunt ${lockedIsl.requiredTreasures} Total Treasures to unlock this bigger island (You have ${totalTreasures}/${lockedIsl.requiredTreasures})!`
+              );
+            }
+          }
+        }
 
         this.state.ship.angle = Math.atan2(dy, dx);
         this.state.ship.moving = moved;
@@ -1766,6 +1918,104 @@ class NarniaGame {
       } else {
         this.state.ship.moving = false;
       }
+
+      // === MOVING ISLAND CRUSH & OCEAN WHIRLPOOL PHYSICS ===
+      const seaHazards = getSeaHazardsInRect(
+        this.state.ship.x - 360,
+        this.state.ship.y - 360,
+        this.state.ship.x + 360,
+        this.state.ship.y + 360,
+        this.time
+      );
+
+      // 1. Ocean Whirlpools pull the ship inward!
+      for (const wp of seaHazards.whirlpools) {
+        const d = Math.hypot(wp.x - this.state.ship.x, wp.y - this.state.ship.y);
+        if (d < wp.radius && d > 1) {
+          const pullStrength = (1 - d / wp.radius) * 240;
+          const toCenter = Math.atan2(wp.y - this.state.ship.y, wp.x - this.state.ship.x);
+          const swirl = toCenter + (Math.PI / 2.6) * wp.spinDir;
+          const pullX = (Math.cos(toCenter) * 0.72 + Math.cos(swirl) * 0.55) * pullStrength * dt;
+          const pullY = (Math.sin(toCenter) * 0.72 + Math.sin(swirl) * 0.55) * pullStrength * dt;
+          if (canShipFloatAt(this.state.ship.x + pullX, this.state.ship.y + pullY, this.time, totalTreasures)) {
+            this.state.ship.x += pullX;
+            this.state.ship.y += pullY;
+            this.state.player.x = this.state.ship.x;
+            this.state.player.y = this.state.ship.y;
+          }
+          if (d < 34) {
+            this.damageShipHull(1, 'A roaring Ocean Whirlpool pulled the Dawn Treader under!');
+            // Fling ship slightly out of the eye if survived
+            if (!this.state.gameOver) {
+              const outA = toCenter + Math.PI;
+              const fx = this.state.ship.x + Math.cos(outA) * 75;
+              const fy = this.state.ship.y + Math.sin(outA) * 75;
+              if (canShipFloatAt(fx, fy, this.time, totalTreasures)) {
+                this.state.ship.x = fx;
+                this.state.ship.y = fy;
+                this.state.player.x = fx;
+                this.state.player.y = fy;
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Moving Smaller Islands ("Clashing Skerries") — Push & CRUSH Check!
+      const hullR = 32;
+      let touchingMovers = [];
+      for (const m of seaHazards.movers) {
+        const d = Math.hypot(this.state.ship.x - m.x, this.state.ship.y - m.y);
+        if (d < m.radius + hullR + 3) {
+          touchingMovers.push({ m, d });
+        }
+      }
+
+      if (touchingMovers.length >= 2) {
+        // TRAPPED & CRUSHED BETWEEN TWO MOVING SMALLER ISLANDS!
+        this.state.pinchWarning = 0.4;
+        this.state.pinchTimer += dt;
+        if (this.state.pinchTimer < 0.08) {
+          this.sound.playHullCreak();
+          this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ CRUSHING!', '#ef4444');
+        }
+        if (this.state.pinchTimer >= 0.35) {
+          this.triggerGameOver(
+            '💥 🏝️ ⛵ 🏝️',
+            'Shipwrecked!',
+            'The Dawn Treader got stuck and crushed between two moving islands! Time your sailing carefully between the drifting channels!'
+          );
+          return;
+        }
+      } else if (touchingMovers.length === 1) {
+        const { m, d } = touchingMovers[0];
+        const pushAngle = Math.atan2(this.state.ship.y - m.y, this.state.ship.x - m.x);
+        const overlap = m.radius + hullR + 4 - d;
+        const px = this.state.ship.x + Math.cos(pushAngle) * overlap;
+        const py = this.state.ship.y + Math.sin(pushAngle) * overlap;
+        if (canShipFloatAt(px, py, this.time, totalTreasures)) {
+          this.state.ship.x = px;
+          this.state.ship.y = py;
+          this.state.player.x = px;
+          this.state.player.y = py;
+          this.state.pinchTimer = Math.max(0, this.state.pinchTimer - dt);
+          if (m.closing) this.damageShipHull(1, 'A moving sea island smashed the Dawn Treader’s hull!');
+        } else {
+          // Pinned against ANOTHER island or coast with nowhere to escape!
+          this.state.pinchWarning = 0.4;
+          this.state.pinchTimer += dt;
+          if (this.state.pinchTimer >= 0.45) {
+            this.triggerGameOver(
+              '💥 🏝️ ⛵ 🏝️',
+              'Shipwrecked!',
+              'The Dawn Treader got pinned and crushed by a moving island with nowhere to escape!'
+            );
+            return;
+          }
+        }
+      } else {
+        this.state.pinchTimer = Math.max(0, this.state.pinchTimer - dt * 2);
+      }
     } else {
       const walkSpeed = 255 * swiftMult;
       if (dx !== 0 || dy !== 0) {
@@ -1786,7 +2036,7 @@ class NarniaGame {
           if (this.stepSoundTimer <= 0) {
             this.stepSoundTimer = 0.27;
             const onBr = isOnBridge(this.state.player.x, this.state.player.y);
-            const reg = getRegionAt(this.state.player.x, this.state.player.y);
+            const reg = getRegionAt(this.state.player.x, this.state.player.y, this.time);
             this.sound.playStep(onBr ? 'bridge' : reg.biome);
           }
         }
@@ -1814,12 +2064,12 @@ class NarniaGame {
       this.saveGame();
     }
 
-    const nearIslands = getIslandsInRect(curX - 750, curY - 750, curX + 750, curY + 750);
+    const nearIslands = getIslandsInRect(curX - 750, curY - 750, curX + 750, curY + 750, this.time);
     for (const isl of nearIslands) {
-      if (!this.state.discoveredIslands.includes(isl.id) && Math.hypot(curX - isl.cx, curY - isl.cy) < isl.baseRadius + 290) {
+      const isUnlocked = totalTreasures >= (isl.requiredTreasures || 0);
+      if (isUnlocked && !this.state.discoveredIslands.includes(isl.id) && Math.hypot(curX - isl.cx, curY - isl.cy) < isl.baseRadius + 290) {
         this.discoverIslandIfNew(isl);
       }
-      // Ensure unlocked island lair dragon is active if not yet defeated
       if (isl.lair && this.state.unlockedLairs.includes(isl.lair.id) && !this.state.defeatedDragons.includes(isl.lair.dragon.id)) {
         if (!this.state.activeDragons.some(d => d.id === isl.lair.dragon.id)) {
           this.state.activeDragons.push(this.spawnDragonInstance(isl.lair.dragon, isl.lair));
@@ -2026,7 +2276,7 @@ class NarniaGame {
     const boatBtn = document.getElementById('btnBoatAction');
 
     if (this.state.inBoat) {
-      const landing = findNearestLandingSpot(this.state.ship.x, this.state.ship.y, 138);
+      const landing = findNearestLandingSpot(this.state.ship.x, this.state.ship.y, 138, this.time, totalTreasures);
       if (landing) {
         best = { type: 'land_ship', data: landing, x: this.state.ship.x, y: this.state.ship.y, prompt: `Go Ashore at ${landing.label}! ⚓` };
         boatBtn.textContent = `⚓ Go Ashore: ${landing.label} (SPACE)`;
@@ -2125,7 +2375,7 @@ class NarniaGame {
     this.state.camera.x += (curX - viewW / 2 - this.state.camera.x) * Math.min(1, dt * 8);
     this.state.camera.y += (curY - viewH / 2 - this.state.camera.y) * Math.min(1, dt * 8);
 
-    const reg = getRegionAt(curX, curY);
+    const reg = getRegionAt(curX, curY, this.time);
     const expectedTitle = this.state.inBoat ? '⛵ Great Eastern Sea' : reg.name;
     if (document.getElementById('regionName').textContent !== expectedTitle) {
       this.updateHUD();

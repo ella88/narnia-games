@@ -1,6 +1,6 @@
 // Narnia World Map & Adventure Data
 // Mainland Narnia occupies 0..3600 x 0..2600, surrounded by the INFINITE Great Eastern Sea & Islands!
-import { getIslandAtPoint, isPointOnIsland, getIslandsInRect } from './infiniteIslands.js';
+import { getIslandAtPoint, isPointOnIsland, getIslandsInRect, getSeaHazardsInRect } from './infiniteIslands.js';
 
 export const WORLD_WIDTH = 3600;
 export const WORLD_HEIGHT = 2600;
@@ -755,63 +755,78 @@ export function isOnMainlandDryLand(x, y) {
   return true;
 }
 
-export function isInWater(x, y) {
+export function isInWater(x, y, time = 0) {
   // Check Mainland Narnia bounds
   if (x >= 0 && x <= 3420 && y >= 0 && y <= WORLD_HEIGHT) {
     if (isOnMainlandDryLand(x, y)) return false;
   }
   // Check infinite procedural islands & their wooden docks
-  if (getIslandAtPoint(x, y, 0)) return false;
+  if (getIslandAtPoint(x, y, 0, time)) return false;
   return true;
 }
 
 // Can the Dawn Treader sail smoothly at (x, y)?
-export function canShipFloatAt(x, y) {
+// Respects Mainland coast, Infinite Islands, Treasure-Locked Sea Barriers, AND Moving Smaller Islands!
+export function canShipFloatAt(x, y, time = 0, totalTreasures = 0) {
   const hullClear = 30;
-  // Keep ship out of Mainland Narnia land (allow sailing east of shoreline, or north/south/west of mainland bounds!)
   const nearMainlandY = y >= -hullClear && y <= WORLD_HEIGHT + hullClear;
   if (nearMainlandY && x >= -hullClear && x <= getShorelineX(Math.max(0, Math.min(WORLD_HEIGHT, y))) + hullClear) {
     return false;
   }
-  // Keep ship out of Cair Paravel pier body itself (allow docking right beside/at end of pier)
   if (isOnMainlandPier(x, y, 10)) return false;
 
-  // Keep ship out of infinite island interiors (with hull clearance)
-  const nearby = getIslandsInRect(x - 520, y - 520, x + 520, y + 520);
+  const nearby = getIslandsInRect(x - 560, y - 560, x + 560, y + 560, time);
   for (const isl of nearby) {
-    if (isPointOnIsland(isl, x, y, hullClear)) return false;
+    const locked = totalTreasures < (isl.requiredTreasures || 0);
+    const pad = locked ? hullClear + 72 : hullClear;
+    if (isPointOnIsland(isl, x, y, pad)) return false;
+  }
+
+  // Check Moving Smaller Islands (Clashing Skerries)!
+  const hazards = getSeaHazardsInRect(x - 260, y - 260, x + 260, y + 260, time);
+  for (const m of hazards.movers) {
+    if (Math.hypot(x - m.x, y - m.y) < m.radius + hullClear) return false;
   }
   return true;
 }
 
-// Find a walkable dry-land or pier spot near the Dawn Treader so the player can step ashore smoothly
-export function findNearestLandingSpot(shipX, shipY, maxDist = 135) {
-  // 1. Check Cair Paravel Dawn Treader Pier first!
+// Check if the Dawn Treader is touching a Treasure-Locked Island Barrier (so we can show a clear message!)
+export function getBlockingLockedIsland(x, y, time = 0, totalTreasures = 0) {
+  const nearby = getIslandsInRect(x - 560, y - 560, x + 560, y + 560, time);
+  for (const isl of nearby) {
+    if (totalTreasures < (isl.requiredTreasures || 0)) {
+      if (isPointOnIsland(isl, x, y, 118)) return isl;
+    }
+  }
+  return null;
+}
+
+// Find a walkable dry-land or pier spot near the Dawn Treader (only on unlocked islands!)
+export function findNearestLandingSpot(shipX, shipY, maxDist = 135, time = 0, totalTreasures = 0) {
   if (Math.hypot(shipX - 3355, shipY - 1848) <= maxDist + 35) {
     return { x: 3325, y: 1848, label: 'Dawn Treader Pier' };
   }
 
-  // 2. Check nearby infinite island docks first for super clean boarding/landing!
-  const nearby = getIslandsInRect(shipX - 550, shipY - 550, shipX + 550, shipY + 550);
+  const nearby = getIslandsInRect(shipX - 580, shipY - 580, shipX + 580, shipY + 580, time);
   for (const isl of nearby) {
+    if (totalTreasures < (isl.requiredTreasures || 0)) continue;
     if (isl.dock && Math.hypot(shipX - isl.dock.x, shipY - isl.dock.y) <= maxDist + 25) {
       return { x: isl.dock.landX, y: isl.dock.landY, label: isl.name, island: isl };
     }
   }
 
-  // 3. Otherwise sample concentric rings around the ship to land on ANY sandy beach!
   for (let r = 46; r <= maxDist; r += 16) {
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * Math.PI * 2;
       const lx = shipX + Math.cos(a) * r;
       const ly = shipY + Math.sin(a) * r;
-      if (!isInWater(lx, ly)) {
-        // Step slightly further inland so the player doesn't land right on the water's edge
+      if (!isInWater(lx, ly, time)) {
+        const isl = getIslandAtPoint(lx, ly, 4, time);
+        if (isl && totalTreasures < (isl.requiredTreasures || 0)) continue;
         const inX = shipX + Math.cos(a) * (r + 16);
         const inY = shipY + Math.sin(a) * (r + 16);
-        const fx = !isInWater(inX, inY) ? inX : lx;
-        const fy = !isInWater(inX, inY) ? inY : ly;
-        const isl = getIslandAtPoint(fx, fy, 4);
+        const fx = !isInWater(inX, inY, time) ? inX : lx;
+        const fy = !isInWater(inX, inY, time) ? inY : ly;
         return { x: fx, y: fy, label: isl ? isl.name : 'Cair Paravel Shore', island: isl };
       }
     }
@@ -830,14 +845,14 @@ export function isNearTrail(x, y, clearance = 62) {
   return false;
 }
 
-export function getRegionAt(x, y) {
+export function getRegionAt(x, y, time = 0) {
   // Check if standing on an infinite procedural island
-  const isl = getIslandAtPoint(x, y, 24);
+  const isl = getIslandAtPoint(x, y, 24, time);
   if (isl) {
     return {
       id: isl.id,
       name: isl.name,
-      subtitle: `${isl.biome.label} • Infinite Sea`,
+      subtitle: `${isl.sizeLabel} • ${isl.biome.label}${isl.driftAmp ? ' (Drifting!)' : ''}`,
       biome: isl.biome.id === 'glacier' ? 'snow' : isl.biome.id === 'mushroom' ? 'forest' : 'beach'
     };
   }

@@ -1,16 +1,13 @@
-// Infinite Procedural Archipelago Generator for the Great Eastern Sea of Narnia
-// Deterministic per ocean sector (sx, sy) so unlimited islands exist in every direction
-// and stay permanently in the exact same coordinates when you sail back!
+// Infinite Procedural Archipelago Generator — Moving Islands, Drifting Skerries,
+// Treasure-Gated Grand Islands, Ocean Whirlpools & Sea Serpents!
 
 export const SECTOR_SIZE = 1380;
 
-// Mainland Narnia occupies roughly x: [0..3450], y: [0..2600]
-// Sectors (sx: 0..2, sy: 0..1) overlap mainland; all other sectors are open Great Eastern Sea!
+// Mainland Narnia occupies sectors (sx: 0..2, sy: 0..1)
 export function isMainlandSector(sx, sy) {
   return sx >= 0 && sx <= 2 && sy >= 0 && sy <= 1;
 }
 
-// Fast deterministic hash for any integer (sx, sy)
 function hashCoords(sx, sy) {
   let h = (Math.imul(sx, 374761393) + Math.imul(sy, 668265263)) ^ 0x5bf03635;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -39,51 +36,11 @@ const NAME_SUFFIXES = [
 ];
 
 const ISLAND_BIOMES = [
-  {
-    id: 'tropical',
-    label: 'Tropical Palm Isle',
-    sandColor: '#f2d99b',
-    grassColor: '#69b35a',
-    mapColor: '#d9ebb8',
-    treeKind: 'palm',
-    decorKind: 'shell'
-  },
-  {
-    id: 'meadow',
-    label: 'Starflower Isle',
-    sandColor: '#ecd6a3',
-    grassColor: '#82be68',
-    mapColor: '#e2eec2',
-    treeKind: 'golden_tree',
-    decorKind: 'flower'
-  },
-  {
-    id: 'glacier',
-    label: 'Frost Crystal Isle',
-    sandColor: '#d6eaf5',
-    grassColor: '#e4f2fa',
-    mapColor: '#dcecf7',
-    treeKind: 'snow_pine',
-    decorKind: 'snow_tuft'
-  },
-  {
-    id: 'amber',
-    label: 'Sunstone Ruins Isle',
-    sandColor: '#ecc88d',
-    grassColor: '#b9c96b',
-    mapColor: '#f1dfb8',
-    treeKind: 'oak',
-    decorKind: 'flower'
-  },
-  {
-    id: 'mushroom',
-    label: 'Lantern Mushroom Isle',
-    sandColor: '#dcd2a6',
-    grassColor: '#4c9473',
-    mapColor: '#c3e2cf',
-    treeKind: 'golden_tree',
-    decorKind: 'mushroom'
-  }
+  { id: 'tropical', label: 'Tropical Palm Isle', sandColor: '#f2d99b', grassColor: '#69b35a', mapColor: '#d9ebb8', treeKind: 'palm', decorKind: 'shell' },
+  { id: 'meadow', label: 'Starflower Isle', sandColor: '#ecd6a3', grassColor: '#82be68', mapColor: '#e2eec2', treeKind: 'golden_tree', decorKind: 'flower' },
+  { id: 'glacier', label: 'Frost Crystal Isle', sandColor: '#d6eaf5', grassColor: '#e4f2fa', mapColor: '#dcecf7', treeKind: 'snow_pine', decorKind: 'snow_tuft' },
+  { id: 'amber', label: 'Sunstone Ruins Isle', sandColor: '#ecc88d', grassColor: '#b9c96b', mapColor: '#f1dfb8', treeKind: 'oak', decorKind: 'flower' },
+  { id: 'mushroom', label: 'Lantern Mushroom Isle', sandColor: '#dcd2a6', grassColor: '#4c9473', mapColor: '#c3e2cf', treeKind: 'golden_tree', decorKind: 'mushroom' }
 ];
 
 const ISLAND_TREASURE_NAMES = [
@@ -108,41 +65,120 @@ const ISLAND_FRIENDS = [
   { name: 'Starwind', title: 'Island Faun', sprite: 'faun' }
 ];
 
-// Cache generated sectors so repeated lookups are O(1)
+// Treasure Milestones required to break the magical sea barrier around bigger islands!
+export const SIZE_TIERS = {
+  small: { label: 'Small Isle', requiredTreasures: 0, minR: 215, maxR: 265, badge: '' },
+  medium: { label: 'Medium Island', requiredTreasures: 2, minR: 295, maxR: 350, badge: '🔒 2 Treasures' },
+  grand: { label: 'Grand Fortress Isle', requiredTreasures: 5, minR: 375, maxR: 435, badge: '🔒 5 Treasures' },
+  mythic: { label: 'Mythic Titan Isle', requiredTreasures: 9, minR: 445, maxR: 495, badge: '🔒 9 Treasures' }
+};
+
 const sectorCache = new Map();
+const hazardCache = new Map();
 
 export function getIslandRadiusAtAngle(island, angle) {
   const h = island.harmonics;
   return (
     island.baseRadius +
-    Math.sin(angle * 2 + h[0]) * island.baseRadius * 0.13 +
-    Math.cos(angle * 3 + h[1]) * island.baseRadius * 0.09 +
-    Math.sin(angle * 5 + h[2]) * island.baseRadius * 0.045
+    Math.sin(angle * 2 + h[0]) * island.baseRadius * 0.12 +
+    Math.cos(angle * 3 + h[1]) * island.baseRadius * 0.085 +
+    Math.sin(angle * 5 + h[2]) * island.baseRadius * 0.04
   );
 }
 
-export function getIslandInSector(sx, sy) {
+// Compute live drifting position of an island at a given simulation time!
+export function getIslandPositionAtTime(island, time) {
+  if (!island.driftAmp) return { x: island.homeX, y: island.homeY, vx: 0, vy: 0 };
+  const phase = time * island.driftSpeed + island.driftPhase;
+  const offset = Math.sin(phase) * island.driftAmp;
+  const vel = Math.cos(phase) * island.driftAmp * island.driftSpeed;
+  return {
+    x: island.homeX + Math.cos(island.driftAxis) * offset,
+    y: island.homeY + Math.sin(island.driftAxis) * offset,
+    vx: Math.cos(island.driftAxis) * vel,
+    vy: Math.sin(island.driftAxis) * vel
+  };
+}
+
+// Sync an island's live cx/cy and child offsets (dock, treasures, trees, rocks, etc.) for the current time
+export function updateIslandLiveTransform(island, time) {
+  if (island._lastTime === time) return;
+  const pos = getIslandPositionAtTime(island, time);
+  const dx = pos.x - island.cx;
+  const dy = pos.y - island.cy;
+  island.vx = pos.vx;
+  island.vy = pos.vy;
+  island._lastTime = time;
+  if (dx === 0 && dy === 0) return;
+
+  island.cx = pos.x;
+  island.cy = pos.y;
+  if (island.dock) {
+    island.dock.x += dx; island.dock.y += dy;
+    island.dock.landX += dx; island.dock.landY += dy;
+    island.dock.seaX += dx; island.dock.seaY += dy;
+  }
+  for (const tr of island.treasures) { tr.x += dx; tr.y += dy; }
+  for (const ac of island.acorns) { ac.x += dx; ac.y += dy; }
+  for (const t of island.trees) { t.x += dx; t.y += dy; }
+  for (const rk of island.rocks) { rk.x += dx; rk.y += dy; }
+  for (const d of island.decor) { d.x += dx; d.y += dy; }
+  if (island.npc) { island.npc.x += dx; island.npc.y += dy; }
+  if (island.key) { island.key.x += dx; island.key.y += dy; }
+  if (island.lair) {
+    island.lair.x += dx; island.lair.y += dy;
+    island.lair.dragon.homeX += dx; island.lair.dragon.homeY += dy;
+  }
+}
+
+export function getIslandInSector(sx, sy, time = 0) {
   if (isMainlandSector(sx, sy)) return null;
   const key = `${sx},${sy}`;
-  if (sectorCache.has(key)) return sectorCache.get(key);
+  if (sectorCache.has(key)) {
+    const cached = sectorCache.get(key);
+    if (cached) updateIslandLiveTransform(cached, time);
+    return cached;
+  }
 
   const seed = hashCoords(sx, sy);
   const rand = mulberry32(seed);
 
-  // Guarantee an island immediately east of Cair Paravel (sx=3, sy=1) so he sees his first island right away!
   const isStarterIsland = sx === 3 && sy === 1;
-  // 88% of ocean sectors have an island so the sea feels rich and exciting, never empty
-  if (!isStarterIsland && rand() > 0.88) {
+  const isNearMedium = sx === 3 && sy === 0; // Guaranteed Medium Island (2 treasures) just north of starter!
+  const isNearGrand = sx === 4 && sy === 1;  // Guaranteed Grand Island (5 treasures) just east of starter!
+
+  if (!isStarterIsland && !isNearMedium && !isNearGrand && rand() > 0.88) {
     sectorCache.set(key, null);
     return null;
   }
 
-  const baseRadius = isStarterIsland ? 330 : 240 + rand() * 175;
-  const margin = baseRadius + 180;
-  const cx = isStarterIsland
-    ? 4180
+  // Pick Size Tier & Treasure Requirement!
+  const rawDist = Math.hypot((sx + 0.5) * SECTOR_SIZE - 3300, (sy + 0.5) * SECTOR_SIZE - 1500);
+  let sizeClass = 'small';
+  if (isStarterIsland) {
+    sizeClass = 'small';
+  } else if (isNearMedium) {
+    sizeClass = 'medium';
+  } else if (isNearGrand) {
+    sizeClass = 'grand';
+  } else {
+    const roll = rand();
+    if (rawDist > 4200 && roll < 0.25) sizeClass = 'mythic';
+    else if (rawDist > 2200 && roll < 0.5) sizeClass = 'grand';
+    else if (roll < 0.62) sizeClass = 'medium';
+    else sizeClass = 'small';
+  }
+
+  const tierDef = SIZE_TIERS[sizeClass];
+  const baseRadius = isStarterIsland
+    ? 260
+    : tierDef.minR + rand() * (tierDef.maxR - tierDef.minR);
+
+  const margin = baseRadius + 200;
+  const homeX = isStarterIsland
+    ? 4220
     : sx * SECTOR_SIZE + margin + rand() * Math.max(80, SECTOR_SIZE - margin * 2);
-  const cy = isStarterIsland
+  const homeY = isStarterIsland
     ? 1840
     : sy * SECTOR_SIZE + margin + rand() * Math.max(80, SECTOR_SIZE - margin * 2);
 
@@ -153,20 +189,46 @@ export function getIslandInSector(sx, sy) {
   const prefix = isStarterIsland ? 'Lone Starlight' : NAME_PREFIXES[Math.floor(rand() * NAME_PREFIXES.length)];
   const suffix = isStarterIsland ? 'Isle' : NAME_SUFFIXES[Math.floor(rand() * NAME_SUFFIXES.length)];
   const name = `${prefix} ${suffix}`;
-
   const harmonics = [rand() * Math.PI * 2, rand() * Math.PI * 2, rand() * Math.PI * 2];
+
+  // Small & Medium islands can gently DRIFT on enchanted sea currents! (Grand & Mythic are anchored titans)
+  const canDrift = !isStarterIsland && (sizeClass === 'small' || (sizeClass === 'medium' && rand() < 0.55));
+  const driftAmp = canDrift ? 75 + rand() * 85 : 0;
+  const driftSpeed = canDrift ? 0.34 + rand() * 0.24 : 0;
+  const driftAxis = rand() * Math.PI * 2;
+  const driftPhase = rand() * Math.PI * 2;
+
+  const distFromMainland = Math.hypot(homeX - 3300, homeY - 1500);
+  const dangerLevel =
+    sizeClass === 'mythic' ? 5 :
+    sizeClass === 'grand' ? Math.max(3, Math.min(5, Math.floor(distFromMainland / 1500) + 2)) :
+    sizeClass === 'medium' ? Math.max(2, Math.min(4, Math.floor(distFromMainland / 1600) + 1)) :
+    Math.max(1, Math.min(3, Math.floor(distFromMainland / 1800) + 1));
+
   const island = {
     id: `isl_${sx}_${sy}`,
     sx,
     sy,
     name,
     biome,
-    cx,
-    cy,
+    sizeClass,
+    requiredTreasures: tierDef.requiredTreasures,
+    sizeLabel: tierDef.label,
+    homeX,
+    homeY,
+    cx: homeX,
+    cy: homeY,
+    vx: 0,
+    vy: 0,
+    driftAmp,
+    driftSpeed,
+    driftAxis,
+    driftPhase,
+    _lastTime: 0,
     baseRadius,
-    maxRadius: baseRadius * 1.28,
+    maxRadius: baseRadius * 1.25,
     harmonics,
-    dockAngle: Math.PI, // West-facing dock by default, rotated slightly for variety
+    dockAngle: Math.PI,
     dock: null,
     treasures: [],
     acorns: [],
@@ -176,29 +238,24 @@ export function getIslandInSector(sx, sy) {
     npc: null,
     key: null,
     lair: null,
-    tier: 1,
-    hasRuins: rand() < 0.55 || isStarterIsland
+    tier: dangerLevel,
+    hasRuins: rand() < 0.6 || isStarterIsland || sizeClass === 'grand' || sizeClass === 'mythic'
   };
 
-  // Escalating Difficulty Tier based on distance from Cair Paravel!
-  const distFromMainland = Math.hypot(cx - 3300, cy - 1500);
-  island.tier = Math.max(1, Math.min(5, Math.floor(distFromMainland / 1600) + 1));
-
-  // Place wooden landing pier smoothly extending out from the island's shoreline
   island.dockAngle = isStarterIsland ? Math.PI : Math.PI + (rand() - 0.5) * 1.1;
   const shoreR = getIslandRadiusAtAngle(island, island.dockAngle);
   island.dock = {
-    x: cx + Math.cos(island.dockAngle) * (shoreR + 24),
-    y: cy + Math.sin(island.dockAngle) * (shoreR + 24),
-    landX: cx + Math.cos(island.dockAngle) * (shoreR - 36),
-    landY: cy + Math.sin(island.dockAngle) * (shoreR - 36),
-    seaX: cx + Math.cos(island.dockAngle) * (shoreR + 108),
-    seaY: cy + Math.sin(island.dockAngle) * (shoreR + 108),
+    x: homeX + Math.cos(island.dockAngle) * (shoreR + 24),
+    y: homeY + Math.sin(island.dockAngle) * (shoreR + 24),
+    landX: homeX + Math.cos(island.dockAngle) * (shoreR - 36),
+    landY: homeY + Math.sin(island.dockAngle) * (shoreR - 36),
+    seaX: homeX + Math.cos(island.dockAngle) * (shoreR + 108),
+    seaY: homeY + Math.sin(island.dockAngle) * (shoreR + 108),
     angle: island.dockAngle
   };
 
-  // Place a Lair Key & Locked Dragon Lair on 75% of infinite islands (always on Starter Island!)
-  const hasDragonLair = isStarterIsland || rand() < 0.78;
+  // Key & Locked Dragon Lair
+  const hasDragonLair = isStarterIsland || sizeClass !== 'small' || rand() < 0.78;
   if (hasDragonLair) {
     const keyAngle = island.dockAngle - 0.95;
     const keyR = getIslandRadiusAtAngle(island, keyAngle) * 0.62;
@@ -207,14 +264,14 @@ export function getIslandInSector(sx, sy) {
       id: `${island.id}_key`,
       name: `${name} Lair Key`,
       color: keyColors[Math.floor(rand() * keyColors.length)],
-      x: cx + Math.cos(keyAngle) * keyR,
-      y: cy + Math.sin(keyAngle) * keyR
+      x: homeX + Math.cos(keyAngle) * keyR,
+      y: homeY + Math.sin(keyAngle) * keyR
     };
 
     const lairAngle = island.dockAngle + Math.PI + (rand() - 0.5) * 0.6;
     const lairR = getIslandRadiusAtAngle(island, lairAngle) * 0.42;
-    const lx = cx + Math.cos(lairAngle) * lairR;
-    const ly = cy + Math.sin(lairAngle) * lairR;
+    const lx = homeX + Math.cos(lairAngle) * lairR;
+    const ly = homeY + Math.sin(lairAngle) * lairR;
     const elements = biome.id === 'glacier' ? ['frost'] : biome.id === 'mushroom' ? ['emerald', 'storm'] : ['fire', 'storm', 'emerald'];
     const element = elements[Math.floor(rand() * elements.length)];
     const dragonTitles = {
@@ -224,8 +281,8 @@ export function getIslandInSector(sx, sy) {
       storm: ['Tempestwing', 'Boltscale', 'Thunderclaw', 'Skywyrm']
     };
     const dNames = dragonTitles[element];
-    const dName = `${dNames[Math.floor(rand() * dNames.length)]} (Lv.${island.tier})`;
-    const keysRequired = island.tier >= 4 ? 2 : 1;
+    const dName = `${dNames[Math.floor(rand() * dNames.length)]} (Lv.${dangerLevel})`;
+    const keysRequired = sizeClass === 'mythic' ? 2 : sizeClass === 'grand' ? 2 : 1;
 
     island.lair = {
       id: `${island.id}_lair`,
@@ -238,23 +295,24 @@ export function getIslandInSector(sx, sy) {
         id: `${island.id}_dragon`,
         name: dName,
         element,
-        maxHp: 5 + island.tier * 3,
-        speed: 108 + island.tier * 11,
-        fireRate: Math.max(1.3, 2.5 - island.tier * 0.22),
-        spreadShot: island.tier >= 3,
-        acornReward: 3 + island.tier * 2,
+        maxHp: 6 + dangerLevel * 3,
+        speed: 112 + dangerLevel * 12,
+        fireRate: Math.max(1.2, 2.35 - dangerLevel * 0.22),
+        spreadShot: dangerLevel >= 3,
+        dashAttack: dangerLevel >= 2,
+        acornReward: 3 + dangerLevel * 2,
         homeX: lx,
         homeY: ly
       }
     };
   }
 
-  // Place 1 or 2 Island Treasures inside the island
-  const treasureCount = baseRadius > 335 ? 2 : 1;
+  // Treasures scale with island size! (1 on small, 2 on medium/grand, 3 on mythic!)
+  const treasureCount = sizeClass === 'mythic' ? 3 : sizeClass === 'small' ? 1 : 2;
   for (let ti = 0; ti < treasureCount; ti++) {
-    const tAngle = (ti === 0 ? 0.25 : 2.3) + (rand() - 0.5) * 1.2;
-    const maxR = getIslandRadiusAtAngle(island, tAngle) * 0.58;
-    const tDist = 45 + rand() * Math.max(40, maxR - 45);
+    const tAngle = (ti * 2.1 + 0.3) + (rand() - 0.5) * 0.7;
+    const maxR = getIslandRadiusAtAngle(island, tAngle) * 0.56;
+    const tDist = 48 + rand() * Math.max(40, maxR - 48);
     const [icon, tName, story] = ISLAND_TREASURE_NAMES[Math.floor(rand() * ISLAND_TREASURE_NAMES.length)];
     island.treasures.push({
       id: `${island.id}_tr_${ti}`,
@@ -263,12 +321,11 @@ export function getIslandInSector(sx, sy) {
       icon,
       story,
       method: ti === 0 ? 'dig' : 'chest',
-      x: cx + Math.cos(tAngle) * tDist,
-      y: cy + Math.sin(tAngle) * tDist
+      x: homeX + Math.cos(tAngle) * tDist,
+      y: homeY + Math.sin(tAngle) * tDist
     });
   }
 
-  // Optional friendly island castaway near the dock (60% of islands, always on starter island)
   if (isStarterIsland || rand() < 0.55) {
     const friend = ISLAND_FRIENDS[Math.floor(rand() * ISLAND_FRIENDS.length)];
     const npcAngle = island.dockAngle + 0.36;
@@ -276,25 +333,23 @@ export function getIslandInSector(sx, sy) {
     island.npc = {
       id: `${island.id}_npc`,
       ...friend,
-      x: cx + Math.cos(npcAngle) * npcR,
-      y: cy + Math.sin(npcAngle) * npcR,
+      x: homeX + Math.cos(npcAngle) * npcR,
+      y: homeY + Math.sin(npcAngle) * npcR,
       islandName: name
     };
   }
 
-  // Place 4 to 6 Golden Star Acorns around the island
-  const acornCount = 4 + Math.floor(rand() * 3);
+  const acornCount = sizeClass === 'mythic' ? 8 : sizeClass === 'grand' ? 6 : 4 + Math.floor(rand() * 2);
   for (let ai = 0; ai < acornCount; ai++) {
-    const aAngle = (ai / acornCount) * Math.PI * 2 + rand() * 0.5;
+    const aAngle = (ai / acornCount) * Math.PI * 2 + rand() * 0.45;
     const aR = getIslandRadiusAtAngle(island, aAngle) * (0.35 + rand() * 0.42);
     island.acorns.push({
       id: `${island.id}_ac_${ai}`,
-      x: cx + Math.cos(aAngle) * aR,
-      y: cy + Math.sin(aAngle) * aR
+      x: homeX + Math.cos(aAngle) * aR,
+      y: homeY + Math.sin(aAngle) * aR
     });
   }
 
-  // Helper to ensure props don't block treasures, dock, key, lair, or NPC
   const isClearOnIsland = (px, py, pad = 54) => {
     if (Math.hypot(px - island.dock.landX, py - island.dock.landY) < 76) return false;
     if (island.npc && Math.hypot(px - island.npc.x, py - island.npc.y) < 64) return false;
@@ -306,62 +361,47 @@ export function getIslandInSector(sx, sy) {
     for (const ac of island.acorns) {
       if (Math.hypot(px - ac.x, py - ac.y) < 38) return false;
     }
-    if (island.hasRuins && Math.hypot(px - cx, py - cy) < 72) return false;
+    if (island.hasRuins && Math.hypot(px - homeX, py - homeY) < 72) return false;
     for (const t of island.trees) {
       if (Math.hypot(px - t.x, py - t.y) < pad) return false;
     }
     return true;
   };
 
-  // Place scenic island trees
-  const treeTarget = Math.floor(baseRadius / 24);
+  const treeTarget = Math.floor(baseRadius / 25);
   for (let i = 0; i < treeTarget * 4 && island.trees.length < treeTarget; i++) {
     const a = rand() * Math.PI * 2;
     const rLimit = getIslandRadiusAtAngle(island, a) - 46;
     if (rLimit < 45) continue;
     const d = 30 + rand() * (rLimit - 30);
-    const tx = cx + Math.cos(a) * d;
-    const ty = cy + Math.sin(a) * d;
+    const tx = homeX + Math.cos(a) * d;
+    const ty = homeY + Math.sin(a) * d;
     if (!isClearOnIsland(tx, ty, 58)) continue;
     let kind = biome.treeKind;
     if (biome.id === 'glacier' && rand() < 0.45) kind = 'ice_crystal';
     if (biome.id === 'tropical' && rand() < 0.25) kind = 'oak';
-    island.trees.push({
-      x: tx,
-      y: ty,
-      kind,
-      scale: 0.85 + rand() * 0.4,
-      radius: 17
-    });
+    island.trees.push({ x: tx, y: ty, kind, scale: 0.85 + rand() * 0.4, radius: 17 });
   }
 
-  // Place rocks
   const rockTarget = 3 + Math.floor(rand() * 4);
   for (let i = 0; i < 20 && island.rocks.length < rockTarget; i++) {
     const a = rand() * Math.PI * 2;
     const rLimit = getIslandRadiusAtAngle(island, a) - 36;
     if (rLimit < 40) continue;
     const d = 35 + rand() * (rLimit - 35);
-    const rx = cx + Math.cos(a) * d;
-    const ry = cy + Math.sin(a) * d;
+    const rx = homeX + Math.cos(a) * d;
+    const ry = homeY + Math.sin(a) * d;
     if (!isClearOnIsland(rx, ry, 44)) continue;
-    island.rocks.push({
-      x: rx,
-      y: ry,
-      r: 13 + rand() * 11,
-      snowy: biome.id === 'glacier',
-      mossy: biome.id !== 'glacier'
-    });
+    island.rocks.push({ x: rx, y: ry, r: 13 + rand() * 11, snowy: biome.id === 'glacier', mossy: biome.id !== 'glacier' });
   }
 
-  // Place ground decor (flowers, mushrooms, shells)
   for (let i = 0; i < 22; i++) {
     const a = rand() * Math.PI * 2;
     const rLimit = getIslandRadiusAtAngle(island, a) - 22;
     const d = rand() * Math.max(20, rLimit);
     island.decor.push({
-      x: cx + Math.cos(a) * d,
-      y: cy + Math.sin(a) * d,
+      x: homeX + Math.cos(a) * d,
+      y: homeY + Math.sin(a) * d,
       kind: biome.decorKind,
       color: ['#ffd166', '#ff7aa2', '#9be5ff', '#fff3b0', '#c792ea'][Math.floor(rand() * 5)],
       size: 0.75 + rand() * 0.55
@@ -369,11 +409,142 @@ export function getIslandInSector(sx, sy) {
   }
 
   sectorCache.set(key, island);
+  updateIslandLiveTransform(island, time);
   return island;
 }
 
-export function getIslandsInRect(minX, minY, maxX, maxY) {
-  const pad = 480;
+// ==================== MOVING SMALLER ISLANDS (CRUSHING SKERRIES) & WHIRLPOOLS ====================
+// Every ocean sector spawns a pair of Moving Mini-Islands ("Clashing Isles") in the sea lanes!
+// If the Dawn Treader gets pinched/stuck between two moving smaller islands, SHIPWRECK (Game Over)!
+export function getSeaHazardsInSector(sx, sy) {
+  if (isMainlandSector(sx, sy)) return { movers: [], whirlpools: [] };
+  const key = `${sx},${sy}`;
+  if (hazardCache.has(key)) return hazardCache.get(key);
+
+  const seed = hashCoords(sx * 19 + 7, sy * 31 + 13);
+  const rand = mulberry32(seed);
+  const movers = [];
+  const whirlpools = [];
+
+  // Place a signature "Clashing Moving-Isles" pair in the channel entering this sector!
+  // For the starter sea lane (sx=3, sy=1), put a super clear, fun moving pair right between Cair Paravel & Lone Starlight Isle!
+  const isStarterChannel = sx === 3 && sy === 1;
+  const pairCx = isStarterChannel ? 3770 : sx * SECTOR_SIZE + 220 + rand() * (SECTOR_SIZE - 440);
+  const pairCy = isStarterChannel ? 1845 : sy * SECTOR_SIZE + 220 + rand() * (SECTOR_SIZE - 440);
+
+  // Avoid spawning a clashing pair right on top of the main island in this sector
+  const mainIsl = getIslandInSector(sx, sy, 0);
+  const clearOfMain = !mainIsl || Math.hypot(pairCx - mainIsl.homeX, pairCy - mainIsl.homeY) > mainIsl.baseRadius + 240;
+
+  if (clearOfMain || isStarterChannel) {
+    const axisAngle = isStarterChannel ? Math.PI / 2 : rand() * Math.PI;
+    const speed = isStarterChannel ? 1.05 : 0.95 + rand() * 0.65;
+    const phase = isStarterChannel ? 0.4 : rand() * Math.PI * 2;
+    const radiusA = isStarterChannel ? 68 : 62 + rand() * 26;
+    const radiusB = isStarterChannel ? 68 : 62 + rand() * 26;
+    // Gap oscillates from wide open (~220px gap) down to tight crush (~14px gap — narrower than Dawn Treader!)
+    const minSep = radiusA + radiusB + 12;
+    const maxSep = radiusA + radiusB + 250;
+
+    movers.push({
+      id: `mv_${sx}_${sy}_a`,
+      pairId: `pair_${sx}_${sy}`,
+      cx: pairCx,
+      cy: pairCy,
+      axisAngle,
+      side: -1,
+      minSep,
+      maxSep,
+      speed,
+      phase,
+      radius: radiusA,
+      color: '#73b365',
+      sand: '#ebd094',
+      x: pairCx,
+      y: pairCy,
+      vx: 0,
+      vy: 0
+    });
+    movers.push({
+      id: `mv_${sx}_${sy}_b`,
+      pairId: `pair_${sx}_${sy}`,
+      cx: pairCx,
+      cy: pairCy,
+      axisAngle,
+      side: 1,
+      minSep,
+      maxSep,
+      speed,
+      phase,
+      radius: radiusB,
+      color: '#67a65c',
+      sand: '#ebd094',
+      x: pairCx,
+      y: pairCy,
+      vx: 0,
+      vy: 0
+    });
+  }
+
+  // Also add an Ocean Whirlpool in ~65% of open ocean sectors (not right at starter pier)
+  if (!isStarterChannel && rand() < 0.68) {
+    const wx = sx * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
+    const wy = sy * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
+    if (!mainIsl || Math.hypot(wx - mainIsl.homeX, wy - mainIsl.homeY) > mainIsl.baseRadius + 240) {
+      whirlpools.push({
+        id: `wp_${sx}_${sy}`,
+        x: wx,
+        y: wy,
+        radius: 125 + rand() * 40,
+        spinDir: rand() < 0.5 ? 1 : -1
+      });
+    }
+  }
+
+  const res = { movers, whirlpools };
+  hazardCache.set(key, res);
+  return res;
+}
+
+export function getSeaHazardsInRect(minX, minY, maxX, maxY, time) {
+  const pad = 420;
+  const sxMin = Math.floor((minX - pad) / SECTOR_SIZE);
+  const sxMax = Math.floor((maxX + pad) / SECTOR_SIZE);
+  const syMin = Math.floor((minY - pad) / SECTOR_SIZE);
+  const syMax = Math.floor((maxY + pad) / SECTOR_SIZE);
+
+  const movers = [];
+  const whirlpools = [];
+
+  for (let sx = sxMin; sx <= sxMax; sx++) {
+    for (let sy = syMin; sy <= syMax; sy++) {
+      const h = getSeaHazardsInSector(sx, sy);
+      for (const m of h.movers) {
+        const wave = 0.5 - 0.5 * Math.cos(time * m.speed + m.phase); // 0 = closest (pinch!), 1 = widest open
+        const dWave = 0.5 * Math.sin(time * m.speed + m.phase) * m.speed;
+        const halfSep = (m.minSep + (m.maxSep - m.minSep) * wave) * 0.5;
+        const speedScalar = ((m.maxSep - m.minSep) * dWave) * 0.5 * m.side;
+        m.x = m.cx + Math.cos(m.axisAngle) * halfSep * m.side;
+        m.y = m.cy + Math.sin(m.axisAngle) * halfSep * m.side;
+        m.vx = Math.cos(m.axisAngle) * speedScalar;
+        m.vy = Math.sin(m.axisAngle) * speedScalar;
+        m.closing = dWave < -0.05;
+        if (m.x + m.radius >= minX - 180 && m.x - m.radius <= maxX + 180 && m.y + m.radius >= minY - 180 && m.y - m.radius <= maxY + 180) {
+          movers.push(m);
+        }
+      }
+      for (const wp of h.whirlpools) {
+        if (wp.x + wp.radius >= minX - 160 && wp.x - wp.radius <= maxX + 160 && wp.y + wp.radius >= minY - 160 && wp.y - wp.radius <= maxY + 160) {
+          whirlpools.push(wp);
+        }
+      }
+    }
+  }
+  return { movers, whirlpools };
+}
+
+export function getIslandsInRect(minX, minY, maxX, maxY, time = 0) {
+  const pad = 540;
   const sxMin = Math.floor((minX - pad) / SECTOR_SIZE);
   const sxMax = Math.floor((maxX + pad) / SECTOR_SIZE);
   const syMin = Math.floor((minY - pad) / SECTOR_SIZE);
@@ -382,13 +553,13 @@ export function getIslandsInRect(minX, minY, maxX, maxY) {
   const list = [];
   for (let sx = sxMin; sx <= sxMax; sx++) {
     for (let sy = syMin; sy <= syMax; sy++) {
-      const isl = getIslandInSector(sx, sy);
+      const isl = getIslandInSector(sx, sy, time);
       if (!isl) continue;
       if (
-        isl.cx + isl.maxRadius >= minX - 160 &&
-        isl.cx - isl.maxRadius <= maxX + 160 &&
-        isl.cy + isl.maxRadius >= minY - 160 &&
-        isl.cy - isl.maxRadius <= maxY + 160
+        isl.cx + isl.maxRadius >= minX - 180 &&
+        isl.cx - isl.maxRadius <= maxX + 180 &&
+        isl.cy + isl.maxRadius >= minY - 180 &&
+        isl.cy - isl.maxRadius <= maxY + 180
       ) {
         list.push(isl);
       }
@@ -417,12 +588,12 @@ export function isPointOnIslandDock(island, x, y, pad = 10) {
   return Math.abs(lx) <= 58 + pad && Math.abs(ly) <= 28 + pad;
 }
 
-export function getIslandAtPoint(x, y, radiusOffset = 0) {
+export function getIslandAtPoint(x, y, radiusOffset = 0, time = 0) {
   const sx = Math.floor(x / SECTOR_SIZE);
   const sy = Math.floor(y / SECTOR_SIZE);
   for (let ox = -1; ox <= 1; ox++) {
     for (let oy = -1; oy <= 1; oy++) {
-      const isl = getIslandInSector(sx + ox, sy + oy);
+      const isl = getIslandInSector(sx + ox, sy + oy, time);
       if (!isl) continue;
       if (isPointOnIsland(isl, x, y, radiusOffset) || isPointOnIslandDock(isl, x, y, 6)) {
         return isl;
@@ -432,14 +603,13 @@ export function getIslandAtPoint(x, y, radiusOffset = 0) {
   return null;
 }
 
-export function getIslandById(id) {
+export function getIslandById(id, time = 0) {
   const m = /^isl_(-?\d+)_(-?\d+)$/.exec(id);
   if (!m) return null;
-  return getIslandInSector(parseInt(m[1], 10), parseInt(m[2], 10));
+  return getIslandInSector(parseInt(m[1], 10), parseInt(m[2], 10), time);
 }
 
-// Find the closest nearby island (used by NPCs & compass clues!)
-export function findNearestUndiscoveredIsland(x, y, discoveredIds) {
+export function findNearestUndiscoveredIsland(x, y, discoveredIds, totalTreasures = 0, time = 0) {
   const sx = Math.floor(x / SECTOR_SIZE);
   const sy = Math.floor(y / SECTOR_SIZE);
   let best = null;
@@ -447,13 +617,12 @@ export function findNearestUndiscoveredIsland(x, y, discoveredIds) {
   for (let ring = 0; ring <= 4; ring++) {
     for (let ox = -ring; ox <= ring; ox++) {
       for (let oy = -ring; oy <= ring; oy++) {
-        const isl = getIslandInSector(sx + ox, sy + oy);
+        const isl = getIslandInSector(sx + ox, sy + oy, time);
         if (!isl || discoveredIds.includes(isl.id)) continue;
-        const d = Math.hypot(isl.cx - x, isl.cy - y);
-        if (d < bestD) {
-          bestD = d;
-          best = isl;
-        }
+        // Prefer islands the player has enough treasures to unlock!
+        const unlockedBonus = totalTreasures >= isl.requiredTreasures ? 0 : 2500;
+        const d = Math.hypot(isl.cx - x, isl.cy - y) + unlockedBonus;
+        if (d < bestD) { bestD = d; best = isl; }
       }
     }
     if (best) return best;

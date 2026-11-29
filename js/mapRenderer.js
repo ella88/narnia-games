@@ -16,7 +16,7 @@ import {
   MAINLAND_LAIRS,
   getShorelineX
 } from './worldData.js';
-import { getIslandsInRect, getIslandRadiusAtAngle } from './infiniteIslands.js';
+import { getIslandsInRect, getIslandRadiusAtAngle, getSeaHazardsInRect } from './infiniteIslands.js';
 
 export const FOG_CELL_SIZE = 75;
 
@@ -313,15 +313,61 @@ export class MapRenderer {
       ctx.drawImage(this.baseCanvas, dx, dy, dw, dh);
     }
 
-    // 3. Procedural Infinite Islands in View!
-    const islands = getIslandsInRect(minX, minY, maxX, maxY);
+    // 2.5 Moving Smaller Islands ("Clashing Skerries") & Ocean Whirlpools live on the Sea Chart!
+    const totalTreasures = state.collectedTreasures.length + state.collectedIslandTreasures.length;
+    const hazards = getSeaHazardsInRect(minX, minY, maxX, maxY, time);
+    for (const wp of hazards.whirlpools) {
+      const wx = toX(wp.x);
+      const wy = toY(wp.y);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.72)';
+      ctx.lineWidth = isMini ? 1.5 : 2;
+      ctx.beginPath();
+      ctx.arc(wx, wy, Math.max(5, wp.radius * zoom * 0.7), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = isMini ? '9px sans-serif' : '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🌀', wx, wy);
+      ctx.restore();
+    }
+    for (const m of hazards.movers) {
+      const mx = toX(m.x);
+      const my = toY(m.y);
+      ctx.save();
+      ctx.fillStyle = m.closing ? '#fca5a5' : '#cbd5e1';
+      ctx.strokeStyle = m.closing ? '#b91c1c' : '#475569';
+      ctx.lineWidth = isMini ? 1.5 : 2;
+      ctx.beginPath();
+      ctx.arc(mx, my, Math.max(4, m.radius * zoom), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Procedural Infinite Islands in View (live drifting + treasure-lock barrier rings!)
+    const islands = getIslandsInRect(minX, minY, maxX, maxY, time);
     for (const isl of islands) {
       const discovered = state.discoveredIslands.includes(isl.id);
       const selected = !isMini && state.selectedIslandId === isl.id;
+      const locked = totalTreasures < (isl.requiredTreasures || 0);
       const icx = toX(isl.cx);
       const icy = toY(isl.cy);
 
       ctx.save();
+      // Draw Magic Barrier Ring on locked bigger islands!
+      if (locked) {
+        ctx.strokeStyle = 'rgba(147, 51, 234, 0.8)';
+        ctx.fillStyle = 'rgba(147, 51, 234, 0.14)';
+        ctx.lineWidth = isMini ? 2 : 2.8;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(icx, icy, (isl.baseRadius + 70) * zoom, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       // Draw organic island silhouette on parchment map
       ctx.beginPath();
       const steps = 28;
@@ -335,16 +381,26 @@ export class MapRenderer {
       }
       ctx.closePath();
 
-      // Shallow ring
       ctx.strokeStyle = discovered ? 'rgba(255, 250, 232, 0.7)' : 'rgba(220, 238, 244, 0.35)';
       ctx.lineWidth = isMini ? 3 : 5;
       ctx.stroke();
 
-      ctx.fillStyle = discovered ? isl.biome.mapColor : 'rgba(223, 206, 170, 0.65)';
+      ctx.fillStyle = locked ? 'rgba(196, 181, 253, 0.65)' : discovered ? isl.biome.mapColor : 'rgba(223, 206, 170, 0.65)';
       ctx.fill();
-      ctx.strokeStyle = selected ? '#f59e0b' : discovered ? '#6b4d2b' : 'rgba(110, 88, 58, 0.65)';
+      ctx.strokeStyle = selected ? '#f59e0b' : locked ? '#6b21a8' : discovered ? '#6b4d2b' : 'rgba(110, 88, 58, 0.65)';
       ctx.lineWidth = selected ? 3.5 : 1.8;
       ctx.stroke();
+
+      // Show clear Lock Badge on locked bigger islands!
+      if (locked) {
+        ctx.fillStyle = '#581c87';
+        ctx.font = isMini ? 'bold 9px sans-serif' : 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`🔒${isl.requiredTreasures}`, icx, icy);
+        ctx.restore();
+        continue;
+      }
 
       // Draw tiny wooden dock tick on discovered islands
       if (isl.dock && discovered) {

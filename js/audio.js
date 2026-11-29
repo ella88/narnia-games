@@ -244,6 +244,28 @@ export class SoundEngine {
     this.playNote(990, 0.18, 'triangle', 0.09, 0.04);
   }
 
+  playHullCreak() {
+    this.playNoise(0.2, 0.08, 340);
+    this.playNote(120, 0.22, 'sawtooth', 0.09);
+    this.playNote(92, 0.25, 'sawtooth', 0.08, 0.08);
+  }
+
+  playShipwreck() {
+    this.playNoise(0.45, 0.13, 280);
+    const notes = [261.63, 233.08, 196.0, 146.83];
+    notes.forEach((f, i) => this.playNote(f, 0.42, 'sawtooth', 0.09, i * 0.14));
+  }
+
+  playBarrierBounce() {
+    this.playNote(330, 0.16, 'sine', 0.09);
+    this.playNote(247, 0.22, 'triangle', 0.09, 0.08);
+  }
+
+  playSaveChime() {
+    this.playNote(587.33, 0.14, 'sine', 0.08);
+    this.playNote(880, 0.24, 'triangle', 0.09, 0.08);
+  }
+
   startAmbientMusic() {
     if (this.musicTimer) return;
     // Gentle Celtic / Narnia-inspired lullaby harp arpeggio in D Dorian

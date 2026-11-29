@@ -37,10 +37,17 @@
       <div class="region-banner">
         <div id="regionName" class="region-name">Lantern Waste</div>
         <div id="regionSub" class="region-sub">Snowy Woods of the Lamp-post</div>
-        <div id="heartsBar" class="hearts-bar" title="Explorer Health Hearts">❤️❤️❤️❤️❤️</div>
+        <div class="vital-bars">
+          <span id="heartsBar" class="hearts-bar" title="Explorer Health Hearts">❤️❤️❤️❤️❤️</span>
+          <span id="hullBar" class="hull-bar hidden" title="Dawn Treader Ship Hull">⛵⛵⛵</span>
+        </div>
       </div>
 
       <div class="stats-row">
+        <div class="stat-pill" id="pillTreasures" title="Total Treasures Found — Unlocks Bigger Islands (2 / 5 / 9)!">
+          <span class="stat-icon">🏆</span>
+          <span id="statTreasures">0</span>
+        </div>
         <div class="stat-pill" id="pillKeys" title="Lair Keys Carried — Use to unlock Dragon Lairs!">
           <span class="stat-icon">🗝️</span>
           <span id="statKeys">0</span>
@@ -52,10 +59,6 @@
         <div class="stat-pill" id="pillDragons" title="Dragons Defeated">
           <span class="stat-icon">🐉</span>
           <span id="statDragons">0</span>
-        </div>
-        <div class="stat-pill" id="pillTreasures" title="Royal Mainland Treasures">
-          <span class="stat-icon">👑</span>
-          <span id="statTreasures">0 / 6</span>
         </div>
         <div class="stat-pill" id="pillIslands" title="Infinite Islands Discovered">
           <span class="stat-icon">🏝️</span>
@@ -94,6 +97,7 @@
       <button id="btnSkills" class="btn-skills" title="Spend Star Acorns to unlock Battle Skills! (K)">⚡ Skills (K)</button>
       <button id="btnCompass" class="btn-hud" title="Firefly Guide (C)">✨ Guide (C)</button>
       <button id="btnJournal" class="btn-hud" title="Treasure & Dragon Log (R)">📖 Log (R)</button>
+      <button id="btnSave" class="btn-hud" title="Save your adventure progress right now!">💾 Save</button>
       <button id="btnMusic" class="btn-hud btn-icon" title="Toggle Background Music">🎵</button>
       <button id="btnMute" class="btn-hud btn-icon" title="Mute / Unmute Sounds">🔊</button>
     </div>
@@ -163,10 +167,10 @@
         <div class="map-legend">
           <span><strong style="color:#dc2626">▲</strong> You</span>
           <span>⛵ Ship</span>
-          <span>🗝️ Lair Key</span>
-          <span>🐉 Dragon Lair</span>
-          <span><strong style="color:#cc1f1f">✕</strong> Treasure</span>
-          <span><strong>?</strong> Uncharted Island</span>
+          <span>🗝️ Key</span>
+          <span>🐉 Lair</span>
+          <span>🔒 Needs Treasures</span>
+          <span>🌀 Whirlpool</span>
         </div>
         <div id="landmarkCard" class="landmark-card hidden">
           <div class="landmark-card-info">
@@ -230,6 +234,20 @@
       <div class="title-actions">
         <button id="btnKeepExploring" class="btn-primary">Battle More Infinite Dragons!</button>
         <button id="btnPlayAgain" class="btn-secondary">Play Again From Wardrobe</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shipwreck / Game Over Modal -->
+  <div id="gameOverModal" class="overlay">
+    <div class="title-card gameover-card">
+      <div id="gameOverIcon" class="crest-badge">💥 ⛵ 🏝️</div>
+      <h2 id="gameOverTitle">Shipwrecked!</h2>
+      <p id="gameOverReason" class="subtitle">The Dawn Treader got crushed between two moving islands!</p>
+      <div id="gameOverStats" class="title-features"></div>
+      <div class="title-actions">
+        <button id="btnRetrySave" class="btn-primary">💾 Retry From Last Save</button>
+        <button id="btnGameOverNew" class="btn-secondary">🚪 New Adventure</button>
       </div>
     </div>
   </div>

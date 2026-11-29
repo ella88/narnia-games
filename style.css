@@ -228,11 +228,32 @@ button:active {
   color: #f3d293;
 }
 
-.hearts-bar {
+.vital-bars {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-top: 4px;
+}
+
+.hearts-bar {
   font-size: 15px;
   letter-spacing: 1px;
   line-height: 1.1;
+}
+
+.hull-bar {
+  font-size: 14px;
+  letter-spacing: 1px;
+  background: rgba(14, 116, 144, 0.45);
+  border: 1.5px solid #67e8f9;
+  border-radius: 8px;
+  padding: 2px 7px;
+  color: #e0f2fe;
+}
+
+.gameover-card {
+  border-color: #991b1b;
+  outline-color: #ef4444;
 }
 
 .stat-pill.glow-ready {

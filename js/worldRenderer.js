@@ -18,7 +18,7 @@ import {
   getShorelineX,
   getRegionAt
 } from './worldData.js';
-import { getIslandsInRect, getIslandRadiusAtAngle } from './infiniteIslands.js';
+import { getIslandsInRect, getIslandRadiusAtAngle, getSeaHazardsInRect } from './infiniteIslands.js';
 
 export class WorldRenderer {
   constructor(props) {
@@ -53,10 +53,21 @@ export class WorldRenderer {
       this.drawDecor(ctx, this.props.decor, camX, camY, canvasW, canvasH, time);
     }
 
-    // 3. Infinite Procedural Islands in View (ground, beach, piers, decor)
-    const visibleIslands = getIslandsInRect(camX, camY, camX + canvasW, camY + canvasH);
+    // 3. Ocean Whirlpools & Moving Smaller Islands ("Clashing Skerries")
+    const totalTreasures = state.collectedTreasures.length + state.collectedIslandTreasures.length;
+    const hazards = getSeaHazardsInRect(camX, camY, camX + canvasW, camY + canvasH, time);
+    for (const wp of hazards.whirlpools) {
+      this.drawWhirlpool(ctx, wp, time);
+    }
+    this.drawMovingIsletTracks(ctx, hazards.movers);
+    for (const m of hazards.movers) {
+      this.drawMovingIslet(ctx, m, time);
+    }
+
+    // 4. Infinite Procedural Islands in View (live drifting position + treasure barrier rings!)
+    const visibleIslands = getIslandsInRect(camX, camY, camX + canvasW, camY + canvasH, time);
     for (const isl of visibleIslands) {
-      this.drawIslandTerrain(ctx, isl, time);
+      this.drawIslandTerrain(ctx, isl, time, totalTreasures);
       this.drawDecor(ctx, isl.decor, camX, camY, canvasW, canvasH, time);
     }
 
@@ -452,8 +463,135 @@ export class WorldRenderer {
     ctx.closePath();
   }
 
-  drawIslandTerrain(ctx, isl, time) {
+  drawWhirlpool(ctx, wp, time) {
     ctx.save();
+    ctx.translate(wp.x, wp.y);
+    const outer = ctx.createRadialGradient(0, 0, 12, 0, 0, wp.radius);
+    outer.addColorStop(0, 'rgba(10, 42, 74, 0.85)');
+    outer.addColorStop(0.55, 'rgba(30, 108, 152, 0.45)');
+    outer.addColorStop(1, 'rgba(42, 133, 172, 0)');
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(0, 0, wp.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(time * 2.8 * wp.spinDir);
+    for (let arm = 0; arm < 4; arm++) {
+      ctx.save();
+      ctx.rotate((arm * Math.PI) / 2);
+      ctx.strokeStyle = 'rgba(219, 246, 255, 0.65)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      for (let t = 0.2; t <= 1; t += 0.08) {
+        const a = t * 2.4 * wp.spinDir;
+        const r = t * wp.radius * 0.9;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (t === 0.2) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  drawMovingIsletTracks(ctx, movers) {
+    const drawnPairs = new Set();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(224, 248, 255, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 12]);
+    for (const m of movers) {
+      if (drawnPairs.has(m.pairId)) continue;
+      drawnPairs.add(m.pairId);
+      const span = m.maxSep * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(m.cx - Math.cos(m.axisAngle) * span, m.cy - Math.sin(m.axisAngle) * span);
+      ctx.lineTo(m.cx + Math.cos(m.axisAngle) * span, m.cy + Math.sin(m.axisAngle) * span);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawMovingIslet(ctx, m, time) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+
+    // Churning white foam wake around moving island
+    const foamR = m.radius + 10 + Math.sin(time * 7 + m.phase) * 3;
+    ctx.fillStyle = m.closing ? 'rgba(254, 202, 202, 0.38)' : 'rgba(186, 238, 255, 0.36)';
+    ctx.beginPath();
+    ctx.arc(0, 0, foamR + 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = m.closing ? 'rgba(254, 226, 226, 0.85)' : 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, foamR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Organic rocky-sand mini-island hull
+    ctx.fillStyle = m.sand;
+    ctx.beginPath();
+    for (let i = 0; i <= 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const r = m.radius * (0.93 + Math.sin(a * 3 + m.phase) * 0.07);
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner rocky crag & green top
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius * 0.74, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = m.color;
+    ctx.beginPath();
+    ctx.arc(-4, -5, m.radius * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warning chevron showing movement direction!
+    const moveAngle = Math.atan2(m.vy, m.vx);
+    if (Math.hypot(m.vx, m.vy) > 6) {
+      ctx.save();
+      ctx.rotate(moveAngle);
+      ctx.fillStyle = m.closing ? '#ef4444' : '#fde047';
+      ctx.strokeStyle = '#450a0a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(m.radius * 0.45, 0);
+      ctx.lineTo(m.radius * 0.12, -10);
+      ctx.lineTo(m.radius * 0.12, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  drawIslandTerrain(ctx, isl, time, totalTreasures = 0) {
+    ctx.save();
+
+    // 0. If this island drifts, draw faint sea-current motion trail
+    if (isl.driftAmp > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.25)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([12, 14]);
+      ctx.beginPath();
+      ctx.moveTo(isl.homeX - Math.cos(isl.driftAxis) * isl.driftAmp, isl.homeY - Math.sin(isl.driftAxis) * isl.driftAmp);
+      ctx.lineTo(isl.homeX + Math.cos(isl.driftAxis) * isl.driftAmp, isl.homeY + Math.sin(isl.driftAxis) * isl.driftAmp);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 1. Shallow turquoise reef water ring
     this.traceIslandPath(ctx, isl, 28, 3.5, time);
@@ -496,6 +634,39 @@ export class WorldRenderer {
         ctx.lineTo(px, 24);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // 6. Magical Treasure-Locked Sea Barrier around Bigger Islands!
+    if (totalTreasures < (isl.requiredTreasures || 0)) {
+      ctx.save();
+      this.traceIslandPath(ctx, isl, 72, 5, time * 1.4);
+      ctx.fillStyle = 'rgba(147, 51, 234, 0.14)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.88)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([18, 12]);
+      ctx.lineDashOffset = -time * 40;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Prominent floating lock plaque at the island's dock approach!
+      const lx = isl.dock ? isl.dock.seaX : isl.cx - isl.baseRadius - 60;
+      const ly = isl.dock ? isl.dock.seaY - 20 : isl.cy;
+      const label = `🔒 ${isl.sizeLabel} — Need ${isl.requiredTreasures} Treasures (${totalTreasures}/${isl.requiredTreasures})`;
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      const tw = ctx.measureText(label).width + 26;
+      ctx.fillStyle = 'rgba(59, 7, 100, 0.92)';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(lx - tw / 2, ly - 17, tw, 34, 16);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, lx, ly);
       ctx.restore();
     }
 
@@ -692,6 +863,26 @@ export class WorldRenderer {
     ctx.lineTo(0, -94);
     ctx.closePath();
     ctx.fill();
+
+    // Aslan's Golden Shield around the Dawn Treader if cast at sea!
+    if (state.inBoat && state.shieldTimer > 0) {
+      ctx.strokeStyle = '#facc15';
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.18)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, -24, 78 + Math.sin(time * 9) * 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Red Pinch Warning Ring when being squeezed by moving islands!
+    if (state.inBoat && state.pinchWarning > 0) {
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.92)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, -14, 76 + Math.sin(time * 24) * 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
