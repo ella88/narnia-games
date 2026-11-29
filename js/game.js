@@ -99,6 +99,14 @@ class NarniaGame {
       hullInvuln: 0,
       barrierCooldown: 0,
       gameOver: false,
+      lastSafeSpot: {
+        type: 'mainland',
+        x: 3295,
+        y: 1848,
+        shipX: SHIP_START.x,
+        shipY: SHIP_START.y,
+        label: 'Dawn Treader Pier'
+      },
       camera: { x: 0, y: 1500 },
       mapView: { cx: WORLD_WIDTH * 0.52, cy: WORLD_HEIGHT * 0.5, zoom: 0.27 },
       fogSet,
@@ -178,10 +186,28 @@ class NarniaGame {
 
   saveGame() {
     try {
+      // Only update lastSafeSpot when safely on dry land (never in the middle of moving-island ocean channels!)
+      if (!this.state.inBoat && !this.state.gameOver) {
+        const isl = getIslandAtPoint(this.state.player.x, this.state.player.y, 12, this.time);
+        if (isl) {
+          this.state.lastSafeSpot = { type: 'island', islandId: isl.id, label: isl.name };
+        } else if (!isInWater(this.state.player.x, this.state.player.y, this.time)) {
+          const reg = getRegionAt(this.state.player.x, this.state.player.y, this.time);
+          this.state.lastSafeSpot = {
+            type: 'mainland',
+            x: this.state.player.x,
+            y: this.state.player.y,
+            shipX: SHIP_START.x,
+            shipY: SHIP_START.y,
+            label: reg.name
+          };
+        }
+      }
       const data = {
         player: this.state.player,
         ship: this.state.ship,
         inBoat: this.state.inBoat,
+        lastSafeSpot: this.state.lastSafeSpot,
         fogKeys: Array.from(this.state.fogSet).slice(-4000),
         trailHistory: this.state.trailHistory.slice(-260),
         discoveredLandmarks: this.state.discoveredLandmarks,
@@ -218,6 +244,7 @@ class NarniaGame {
       if (data.player) Object.assign(this.state.player, data.player);
       if (data.ship) Object.assign(this.state.ship, data.ship);
       this.state.inBoat = !!data.inBoat;
+      if (data.lastSafeSpot) this.state.lastSafeSpot = data.lastSafeSpot;
       if (Array.isArray(data.fogKeys)) this.state.fogSet = new Set(data.fogKeys);
       if (Array.isArray(data.trailHistory)) this.state.trailHistory = data.trailHistory;
       if (Array.isArray(data.discoveredLandmarks)) this.state.discoveredLandmarks = data.discoveredLandmarks;
@@ -266,6 +293,10 @@ class NarniaGame {
     document.getElementById('btnContinue').addEventListener('click', () => {
       this.sound.init();
       this.loadGame();
+      // If the saved session was mid-ocean (e.g. near moving islands), respawn safely on the last safe island/pier!
+      if (this.state.inBoat) {
+        this.respawnAtSafeSpot();
+      }
       this.startAdventure();
       this.showToast('🧭', 'Welcome Back, Dragon-Slayer!', 'Your keys, skills, ship, and map are ready!');
     });
@@ -414,15 +445,12 @@ class NarniaGame {
       if (!this.loadGame()) {
         this.state = this.createFreshState();
       }
-      this.state.gameOver = false;
-      this.state.pinchTimer = 0;
-      this.state.pinchWarning = 0;
-      this.state.player.hp = Math.max(1, this.state.player.hp || this.state.player.maxHp);
-      this.state.ship.hull = Math.max(1, this.state.ship.hull || 3);
+      const safeLabel = this.respawnAtSafeSpot();
+      this.saveGame();
       this.snapCamera();
       this.updateHUD();
       this.sound.playDiscoverLandmark();
-      this.showToast('💾', 'Loaded Last Save!', 'Good luck on your next attempt, brave captain!');
+      this.showToast('⚓', `Safe Restart at ${safeLabel}!`, 'Full Hull & Hearts restored! Your Dawn Treader is safely moored at the dock.');
     });
 
     document.getElementById('btnGameOverNew').addEventListener('click', () => {
@@ -922,6 +950,67 @@ class NarniaGame {
     }
   }
 
+  respawnAtSafeSpot() {
+    this.state.gameOver = false;
+    this.state.inBoat = false;
+    this.state.moveTarget = null;
+    this.state.pinchTimer = 0;
+    this.state.pinchWarning = 0;
+    this.state.projectiles = [];
+    this.state.player.hp = this.state.player.maxHp;
+    this.state.ship.hull = this.state.ship.maxHull || 3;
+    this.state.invulnTimer = 2.5;
+    this.state.hullInvuln = 2.5;
+
+    // Reset any half-fought dragons back to home so player never respawns under immediate dragon fire
+    for (const dr of this.state.activeDragons) {
+      if (dr.hp > 0) {
+        dr.x = dr.homeX;
+        dr.y = dr.homeY;
+        dr.hp = dr.maxHp;
+      }
+    }
+
+    const spot = this.state.lastSafeSpot;
+    // 1. Try respawning on the last visited safe island (at its live dock coordinates!)
+    if (spot && spot.type === 'island' && spot.islandId) {
+      const isl = getIslandById(spot.islandId, this.time);
+      if (isl && isl.dock) {
+        const hazards = getSeaHazardsInRect(isl.dock.seaX - 200, isl.dock.seaY - 200, isl.dock.seaX + 200, isl.dock.seaY + 200, this.time);
+        const dockClear = !hazards.movers.some(m => Math.hypot(isl.dock.seaX - m.x, isl.dock.seaY - m.y) < m.radius + 55);
+        if (dockClear) {
+          this.state.player.x = isl.dock.landX;
+          this.state.player.y = isl.dock.landY;
+          this.state.ship.x = isl.dock.seaX;
+          this.state.ship.y = isl.dock.seaY;
+          this.state.ship.angle = isl.dock.angle;
+          this.state.standingIslandId = isl.id;
+          return isl.name;
+        }
+      }
+    }
+
+    // 2. Fallback: Respawn safely on Mainland Narnia (or Dawn Treader Pier if spot was unsafe)
+    if (spot && spot.type === 'mainland' && !isInWater(spot.x, spot.y, this.time)) {
+      this.state.player.x = spot.x;
+      this.state.player.y = spot.y;
+      this.state.ship.x = SHIP_START.x;
+      this.state.ship.y = SHIP_START.y;
+      this.state.ship.angle = 0;
+      this.state.standingIslandId = null;
+      return spot.label || 'Dawn Treader Pier';
+    }
+
+    // 3. Guaranteed safe default: Dawn Treader Pier!
+    this.state.player.x = 3295;
+    this.state.player.y = 1848;
+    this.state.ship.x = SHIP_START.x;
+    this.state.ship.y = SHIP_START.y;
+    this.state.ship.angle = 0;
+    this.state.standingIslandId = null;
+    return 'Dawn Treader Pier';
+  }
+
   triggerGameOver(icon, title, reason) {
     if (this.state.gameOver) return;
     this.state.gameOver = true;
@@ -1264,6 +1353,20 @@ class NarniaGame {
   }
 
   boardShip() {
+    // Remember the safe island or pier we departed from so a shipwreck always restarts safely on dry land!
+    const departIsl = getIslandAtPoint(this.state.player.x, this.state.player.y, 45, this.time);
+    if (departIsl) {
+      this.state.lastSafeSpot = { type: 'island', islandId: departIsl.id, label: departIsl.name };
+    } else if (!this.state.lastSafeSpot || this.state.lastSafeSpot.type !== 'island') {
+      this.state.lastSafeSpot = {
+        type: 'mainland',
+        x: 3295,
+        y: 1848,
+        shipX: SHIP_START.x,
+        shipY: SHIP_START.y,
+        label: 'Dawn Treader Pier'
+      };
+    }
     this.state.inBoat = true;
     this.state.moveTarget = null;
     this.state.player.x = this.state.ship.x;
