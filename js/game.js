@@ -21,6 +21,7 @@ import {
   getBlockingLockedIsland,
   findNearestLandingSpot,
   getRegionAt,
+  getShorelineX,
   generateWorldProps
 } from './worldData.js';
 import {
@@ -28,7 +29,8 @@ import {
   getIslandAtPoint,
   getIslandById,
   findNearestUndiscoveredIsland,
-  getSeaHazardsInRect
+  getSeaHazardsInRect,
+  isPointOnIsland
 } from './infiniteIslands.js';
 import { MapRenderer, FOG_CELL_SIZE } from './mapRenderer.js';
 import { WorldRenderer } from './worldRenderer.js';
@@ -1826,6 +1828,31 @@ class NarniaGame {
       if (this.state.shipWake[i].life <= 0) this.state.shipWake.splice(i, 1);
     }
 
+    // Sync player + moored ship cleanly with any drifting island (even while inspecting the live Sea Map!)
+    if (this.started && !this.state.inBoat) {
+      const curIsl = this.state.standingIslandId
+        ? getIslandById(this.state.standingIslandId, this.time - dt)
+        : getIslandAtPoint(this.state.player.x, this.state.player.y, 14, this.time - dt);
+      if (curIsl && curIsl.driftAmp > 0) {
+        const oldX = curIsl.cx;
+        const oldY = curIsl.cy;
+        getIslandById(curIsl.id, this.time); // advances curIsl to current this.time
+        const dIx = curIsl.cx - oldX;
+        const dIy = curIsl.cy - oldY;
+        this.state.player.x += dIx;
+        this.state.player.y += dIy;
+        if (Math.hypot(this.state.ship.x - oldX, this.state.ship.y - oldY) < curIsl.maxRadius + 200) {
+          this.state.ship.x += dIx;
+          this.state.ship.y += dIy;
+        }
+        this.state.standingIslandId = curIsl.id;
+      } else {
+        this.state.standingIslandId = null;
+      }
+    } else {
+      this.state.standingIslandId = null;
+    }
+
     if (!this.started || this.state.gameOver || this.state.mapOpen || this.state.journalOpen || this.state.skillsOpen || this.state.activeDialogue) {
       this.state.player.moving = false;
       this.state.ship.moving = false;
@@ -1834,19 +1861,6 @@ class NarniaGame {
 
     this.updateSkillBarUI();
     const totalTreasures = this.getTotalTreasures();
-
-    // If standing on a drifting island, smoothly carry explorer + moored ship with the island!
-    if (!this.state.inBoat) {
-      const standingIsl = getIslandAtPoint(this.state.player.x, this.state.player.y, 12, this.time);
-      if (standingIsl && standingIsl.driftAmp > 0) {
-        this.state.player.x += standingIsl.vx * dt;
-        this.state.player.y += standingIsl.vy * dt;
-        if (Math.hypot(this.state.ship.x - standingIsl.cx, this.state.ship.y - standingIsl.cy) < standingIsl.maxRadius + 190) {
-          this.state.ship.x += standingIsl.vx * dt;
-          this.state.ship.y += standingIsl.vy * dt;
-        }
-      }
-    }
 
     const activeX = this.state.inBoat ? this.state.ship.x : this.state.player.x;
     const activeY = this.state.inBoat ? this.state.ship.y : this.state.player.y;
@@ -1961,54 +1975,91 @@ class NarniaGame {
         }
       }
 
-      // 2. Moving Smaller Islands ("Clashing Skerries") — Push & CRUSH Check!
+      // 2. Unified Moving-Island Collision & STUCK-BETWEEN-ISLANDS CRUSH Check!
+      // Detects getting pinched between ANY two moving smaller islands, two drifting islands, or a moving island + any coast!
       const hullR = 32;
-      let touchingMovers = [];
+      const nearbyIslandsForShip = getIslandsInRect(
+        this.state.ship.x - 560,
+        this.state.ship.y - 560,
+        this.state.ship.x + 560,
+        this.state.ship.y + 560,
+        this.time
+      );
+
+      const contacts = [];
       for (const m of seaHazards.movers) {
         const d = Math.hypot(this.state.ship.x - m.x, this.state.ship.y - m.y);
-        if (d < m.radius + hullR + 3) {
-          touchingMovers.push({ m, d });
+        if (d < m.radius + hullR + 6) {
+          contacts.push({
+            isMoving: true,
+            closing: m.closing,
+            pushAngle: Math.atan2(this.state.ship.y - m.y, this.state.ship.x - m.x),
+            overlap: Math.max(2, m.radius + hullR + 6 - d)
+          });
         }
       }
+      for (const isl of nearbyIslandsForShip) {
+        const locked = totalTreasures < (isl.requiredTreasures || 0);
+        const pad = locked ? hullR + 74 : hullR + 6;
+        if (isPointOnIsland(isl, this.state.ship.x, this.state.ship.y, pad)) {
+          contacts.push({
+            isMoving: isl.driftAmp > 0,
+            closing: isl.driftAmp > 0,
+            pushAngle: Math.atan2(this.state.ship.y - isl.cy, this.state.ship.x - isl.cx),
+            overlap: 8
+          });
+        }
+      }
+      if (
+        this.state.ship.y >= -hullR &&
+        this.state.ship.y <= WORLD_HEIGHT + hullR &&
+        this.state.ship.x <= getShorelineX(Math.max(0, Math.min(WORLD_HEIGHT, this.state.ship.y))) + hullR + 6
+      ) {
+        contacts.push({ isMoving: false, closing: false, pushAngle: 0, overlap: 6 });
+      }
 
-      if (touchingMovers.length >= 2) {
-        // TRAPPED & CRUSHED BETWEEN TWO MOVING SMALLER ISLANDS!
-        this.state.pinchWarning = 0.4;
+      const hasMovingContact = contacts.some(c => c.isMoving);
+
+      if (contacts.length >= 2 && hasMovingContact) {
+        // STUCK / CRUSHED BETWEEN TWO ISLANDS!
+        this.state.pinchWarning = 0.45;
         this.state.pinchTimer += dt;
         if (this.state.pinchTimer < 0.08) {
           this.sound.playHullCreak();
-          this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ CRUSHING!', '#ef4444');
+          this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ STUCK BETWEEN ISLANDS!', '#ef4444');
         }
-        if (this.state.pinchTimer >= 0.35) {
+        if (this.state.pinchTimer >= 0.28) {
           this.triggerGameOver(
             '💥 🏝️ ⛵ 🏝️',
             'Shipwrecked!',
-            'The Dawn Treader got stuck and crushed between two moving islands! Time your sailing carefully between the drifting channels!'
+            'The Dawn Treader got stuck and crushed between two moving islands! Time your sailing carefully through the moving channels!'
           );
           return;
         }
-      } else if (touchingMovers.length === 1) {
-        const { m, d } = touchingMovers[0];
-        const pushAngle = Math.atan2(this.state.ship.y - m.y, this.state.ship.x - m.x);
-        const overlap = m.radius + hullR + 4 - d;
-        const px = this.state.ship.x + Math.cos(pushAngle) * overlap;
-        const py = this.state.ship.y + Math.sin(pushAngle) * overlap;
+      } else if (contacts.length === 1 && hasMovingContact) {
+        const c = contacts[0];
+        const px = this.state.ship.x + Math.cos(c.pushAngle) * c.overlap;
+        const py = this.state.ship.y + Math.sin(c.pushAngle) * c.overlap;
         if (canShipFloatAt(px, py, this.time, totalTreasures)) {
           this.state.ship.x = px;
           this.state.ship.y = py;
           this.state.player.x = px;
           this.state.player.y = py;
           this.state.pinchTimer = Math.max(0, this.state.pinchTimer - dt);
-          if (m.closing) this.damageShipHull(1, 'A moving sea island smashed the Dawn Treader’s hull!');
+          if (c.closing) this.damageShipHull(1, 'A moving island smashed the Dawn Treader’s hull!');
         } else {
-          // Pinned against ANOTHER island or coast with nowhere to escape!
-          this.state.pinchWarning = 0.4;
+          // Pinned with nowhere to float!
+          this.state.pinchWarning = 0.45;
           this.state.pinchTimer += dt;
-          if (this.state.pinchTimer >= 0.45) {
+          if (this.state.pinchTimer < 0.08) {
+            this.sound.playHullCreak();
+            this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ CRUSHING!', '#ef4444');
+          }
+          if (this.state.pinchTimer >= 0.28) {
             this.triggerGameOver(
               '💥 🏝️ ⛵ 🏝️',
               'Shipwrecked!',
-              'The Dawn Treader got pinned and crushed by a moving island with nowhere to escape!'
+              'The Dawn Treader got stuck and crushed between two moving islands with nowhere to escape!'
             );
             return;
           }

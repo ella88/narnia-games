@@ -191,12 +191,25 @@ export function getIslandInSector(sx, sy, time = 0) {
   const name = `${prefix} ${suffix}`;
   const harmonics = [rand() * Math.PI * 2, rand() * Math.PI * 2, rand() * Math.PI * 2];
 
-  // Small & Medium islands can gently DRIFT on enchanted sea currents! (Grand & Mythic are anchored titans)
-  const canDrift = !isStarterIsland && (sizeClass === 'small' || (sizeClass === 'medium' && rand() < 0.55));
-  const driftAmp = canDrift ? 75 + rand() * 85 : 0;
-  const driftSpeed = canDrift ? 0.34 + rand() * 0.24 : 0;
-  const driftAxis = rand() * Math.PI * 2;
-  const driftPhase = rand() * Math.PI * 2;
+  // ALL Small & Medium islands visibly move on enchanted sea currents! (Grand & Mythic titans stay anchored)
+  // Even Lone Starlight Isle gently drifts north-south so moving islands are immediately noticeable!
+  const canDrift = sizeClass === 'small' || sizeClass === 'medium';
+  const driftAmp = isStarterIsland
+    ? 145
+    : sizeClass === 'small'
+    ? 185 + rand() * 115
+    : sizeClass === 'medium'
+    ? 135 + rand() * 85
+    : 0;
+  const driftSpeed = isStarterIsland
+    ? 0.72
+    : sizeClass === 'small'
+    ? 0.78 + rand() * 0.45
+    : sizeClass === 'medium'
+    ? 0.58 + rand() * 0.34
+    : 0;
+  const driftAxis = isStarterIsland ? Math.PI / 2 : rand() * Math.PI * 2;
+  const driftPhase = isStarterIsland ? 0 : rand() * Math.PI * 2;
 
   const distFromMainland = Math.hypot(homeX - 3300, homeY - 1500);
   const dangerLevel =
@@ -427,24 +440,24 @@ export function getSeaHazardsInSector(sx, sy) {
   const whirlpools = [];
 
   // Place a signature "Clashing Moving-Isles" pair in the channel entering this sector!
-  // For the starter sea lane (sx=3, sy=1), put a super clear, fun moving pair right between Cair Paravel & Lone Starlight Isle!
+  // For the starter sea lane (sx=3, sy=1), put a very visible, lively moving pair right between Cair Paravel & Lone Starlight Isle!
   const isStarterChannel = sx === 3 && sy === 1;
-  const pairCx = isStarterChannel ? 3770 : sx * SECTOR_SIZE + 220 + rand() * (SECTOR_SIZE - 440);
-  const pairCy = isStarterChannel ? 1845 : sy * SECTOR_SIZE + 220 + rand() * (SECTOR_SIZE - 440);
+  const pairCx = isStarterChannel ? 3725 : sx * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
+  const pairCy = isStarterChannel ? 1845 : sy * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
 
-  // Avoid spawning a clashing pair right on top of the main island in this sector
+  // Spawn clashing moving mini-island pairs in EVERY sea sector so moving islands are always in sight!
   const mainIsl = getIslandInSector(sx, sy, 0);
-  const clearOfMain = !mainIsl || Math.hypot(pairCx - mainIsl.homeX, pairCy - mainIsl.homeY) > mainIsl.baseRadius + 240;
+  const clearOfMain = !mainIsl || Math.hypot(pairCx - mainIsl.homeX, pairCy - mainIsl.homeY) > mainIsl.baseRadius + 160;
 
   if (clearOfMain || isStarterChannel) {
     const axisAngle = isStarterChannel ? Math.PI / 2 : rand() * Math.PI;
-    const speed = isStarterChannel ? 1.05 : 0.95 + rand() * 0.65;
-    const phase = isStarterChannel ? 0.4 : rand() * Math.PI * 2;
-    const radiusA = isStarterChannel ? 68 : 62 + rand() * 26;
-    const radiusB = isStarterChannel ? 68 : 62 + rand() * 26;
-    // Gap oscillates from wide open (~220px gap) down to tight crush (~14px gap — narrower than Dawn Treader!)
-    const minSep = radiusA + radiusB + 12;
-    const maxSep = radiusA + radiusB + 250;
+    const speed = isStarterChannel ? 1.25 : 1.05 + rand() * 0.65;
+    const phase = isStarterChannel ? 0.6 : rand() * Math.PI * 2;
+    const radiusA = isStarterChannel ? 74 : 68 + rand() * 28;
+    const radiusB = isStarterChannel ? 74 : 68 + rand() * 28;
+    // Gap oscillates from wide open (~270px gap) down to tight crush (~8px gap — traps & crushes the Dawn Treader!)
+    const minSep = radiusA + radiusB + 8;
+    const maxSep = radiusA + radiusB + 280;
 
     movers.push({
       id: `mv_${sx}_${sy}_a`,
@@ -458,8 +471,8 @@ export function getSeaHazardsInSector(sx, sy) {
       speed,
       phase,
       radius: radiusA,
-      color: '#73b365',
-      sand: '#ebd094',
+      color: '#69b35a',
+      sand: '#f2d99b',
       x: pairCx,
       y: pairCy,
       vx: 0,
@@ -477,8 +490,8 @@ export function getSeaHazardsInSector(sx, sy) {
       speed,
       phase,
       radius: radiusB,
-      color: '#67a65c',
-      sand: '#ebd094',
+      color: '#5fa454',
+      sand: '#f2d99b',
       x: pairCx,
       y: pairCy,
       vx: 0,

@@ -518,24 +518,42 @@ export class WorldRenderer {
     ctx.save();
     ctx.translate(m.x, m.y);
 
-    // Churning white foam wake around moving island
+    // Trailing ocean foam wake behind the moving island so its motion is unmistakable!
+    const speed = Math.hypot(m.vx, m.vy);
+    if (speed > 5) {
+      const wakeAngle = Math.atan2(-m.vy, -m.vx);
+      for (let w = 1; w <= 3; w++) {
+        ctx.fillStyle = `rgba(224, 248, 255, ${0.42 - w * 0.1})`;
+        ctx.beginPath();
+        ctx.arc(
+          Math.cos(wakeAngle) * (m.radius * 0.55 + w * 24),
+          Math.sin(wakeAngle) * (m.radius * 0.55 + w * 24),
+          m.radius * (0.65 - w * 0.12),
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+    }
+
+    // Churning white foam ring around moving island
     const foamR = m.radius + 10 + Math.sin(time * 7 + m.phase) * 3;
-    ctx.fillStyle = m.closing ? 'rgba(254, 202, 202, 0.38)' : 'rgba(186, 238, 255, 0.36)';
+    ctx.fillStyle = m.closing ? 'rgba(254, 202, 202, 0.42)' : 'rgba(186, 238, 255, 0.42)';
     ctx.beginPath();
     ctx.arc(0, 0, foamR + 8, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = m.closing ? 'rgba(254, 226, 226, 0.85)' : 'rgba(255, 255, 255, 0.78)';
+    ctx.strokeStyle = m.closing ? 'rgba(254, 226, 226, 0.9)' : 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(0, 0, foamR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Organic rocky-sand mini-island hull
+    // Organic sandy beach mini-island
     ctx.fillStyle = m.sand;
     ctx.beginPath();
-    for (let i = 0; i <= 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
+    for (let i = 0; i <= 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
       const r = m.radius * (0.93 + Math.sin(a * 3 + m.phase) * 0.07);
       const px = Math.cos(a) * r;
       const py = Math.sin(a) * r;
@@ -545,29 +563,45 @@ export class WorldRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Inner rocky crag & green top
-    ctx.fillStyle = '#64748b';
+    // Lush island turf + mini rocky ridge + cute palm trees so it clearly reads as a Moving Small Island!
+    ctx.fillStyle = m.color;
     ctx.beginPath();
     ctx.arc(0, 0, m.radius * 0.74, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = m.color;
+    ctx.fillStyle = '#64748b';
     ctx.beginPath();
-    ctx.arc(-4, -5, m.radius * 0.56, 0, Math.PI * 2);
+    ctx.ellipse(-m.radius * 0.22, m.radius * 0.12, m.radius * 0.25, m.radius * 0.16, 0.3, 0, Math.PI * 2);
     ctx.fill();
 
-    // Warning chevron showing movement direction!
-    const moveAngle = Math.atan2(m.vy, m.vx);
-    if (Math.hypot(m.vx, m.vy) > 6) {
+    // Mini pine/palm tufts on the moving island
+    const drawMiniTree = (tx, ty) => {
+      ctx.fillStyle = '#6b4226';
+      ctx.fillRect(tx - 2.5, ty - 6, 5, 10);
+      ctx.fillStyle = '#2d7a3e';
+      ctx.beginPath();
+      ctx.arc(tx, ty - 12, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4ea35a';
+      ctx.beginPath();
+      ctx.arc(tx - 3, ty - 15, 6, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawMiniTree(-m.radius * 0.25, -m.radius * 0.15);
+    drawMiniTree(m.radius * 0.22, -m.radius * 0.05);
+
+    // Clear warning chevron showing live movement direction!
+    if (speed > 6) {
+      const moveAngle = Math.atan2(m.vy, m.vx);
       ctx.save();
       ctx.rotate(moveAngle);
       ctx.fillStyle = m.closing ? '#ef4444' : '#fde047';
       ctx.strokeStyle = '#450a0a';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(m.radius * 0.45, 0);
-      ctx.lineTo(m.radius * 0.12, -10);
-      ctx.lineTo(m.radius * 0.12, 10);
+      ctx.moveTo(m.radius * 0.85, 0);
+      ctx.lineTo(m.radius * 0.48, -12);
+      ctx.lineTo(m.radius * 0.48, 12);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -580,16 +614,34 @@ export class WorldRenderer {
   drawIslandTerrain(ctx, isl, time, totalTreasures = 0) {
     ctx.save();
 
-    // 0. If this island drifts, draw faint sea-current motion trail
+    // 0. If this island drifts, draw a visible ocean current track & trailing white wake foam!
     if (isl.driftAmp > 0) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(224, 248, 255, 0.25)';
-      ctx.lineWidth = 5;
-      ctx.setLineDash([12, 14]);
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.38)';
+      ctx.lineWidth = 6;
+      ctx.setLineDash([14, 14]);
       ctx.beginPath();
       ctx.moveTo(isl.homeX - Math.cos(isl.driftAxis) * isl.driftAmp, isl.homeY - Math.sin(isl.driftAxis) * isl.driftAmp);
       ctx.lineTo(isl.homeX + Math.cos(isl.driftAxis) * isl.driftAmp, isl.homeY + Math.sin(isl.driftAxis) * isl.driftAmp);
       ctx.stroke();
+      ctx.setLineDash([]);
+
+      const spd = Math.hypot(isl.vx, isl.vy);
+      if (spd > 8) {
+        const backA = Math.atan2(-isl.vy, -isl.vx);
+        for (let w = 1; w <= 3; w++) {
+          ctx.fillStyle = `rgba(224, 248, 255, ${0.34 - w * 0.08})`;
+          ctx.beginPath();
+          ctx.arc(
+            isl.cx + Math.cos(backA) * (isl.baseRadius * 0.65 + w * 42),
+            isl.cy + Math.sin(backA) * (isl.baseRadius * 0.65 + w * 42),
+            isl.baseRadius * (0.52 - w * 0.09),
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
 

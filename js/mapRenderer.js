@@ -355,6 +355,18 @@ export class MapRenderer {
       const icy = toY(isl.cy);
 
       ctx.save();
+      // Draw drift current track on the Sea Chart so moving islands are immediately visible!
+      if (isl.driftAmp > 0 && !isMini) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 252, 240, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(toX(isl.homeX - Math.cos(isl.driftAxis) * isl.driftAmp), toY(isl.homeY - Math.sin(isl.driftAxis) * isl.driftAmp));
+        ctx.lineTo(toX(isl.homeX + Math.cos(isl.driftAxis) * isl.driftAmp), toY(isl.homeY + Math.sin(isl.driftAxis) * isl.driftAmp));
+        ctx.stroke();
+        ctx.restore();
+      }
       // Draw Magic Barrier Ring on locked bigger islands!
       if (locked) {
         ctx.strokeStyle = 'rgba(147, 51, 234, 0.8)';
