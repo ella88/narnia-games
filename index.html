@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Narnia Map Adventure — Dragons, Lairs & Infinite Islands</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Main 2D Game World Canvas -->
+  <canvas id="worldCanvas"></canvas>
+
+  <!-- Title / Welcome Overlay -->
+  <div id="titleOverlay" class="overlay visible">
+    <div class="title-card">
+      <div class="crest-badge">🦁 🐉 ⛵</div>
+      <h1>Narnia Dragon Quest</h1>
+      <p class="subtitle">Collect Lair Keys, Unlock Dragon Lairs, Spend Acorns on Battle Skills &amp; Sail Infinite Islands!</p>
+      <div class="title-features">
+        <div class="feature-pill">🗝️ Keys Unlock Dragon Lairs</div>
+        <div class="feature-pill">🐉 Epic Dragon Battles</div>
+        <div class="feature-pill">🌰 Acorns Unlock Skills</div>
+        <div class="feature-pill">⛵ Infinite Treasure Islands</div>
+      </div>
+      <div class="title-actions">
+        <button id="btnContinue" class="btn-primary hidden">Continue Adventure</button>
+        <button id="btnStartNew" class="btn-primary">Step Through the Wardrobe</button>
+      </div>
+      <p class="title-hint">Move/Sail: <strong>WASD / Arrows / Click</strong> • Sword: <strong>F</strong> • Skills: <strong>1 / 2 / 3 / Shift</strong> • Unlock/Dig/Sail: <strong>SPACE</strong> • Map: <strong>M</strong></p>
+    </div>
+  </div>
+
+  <!-- Live In-Game HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Region, Hearts & Adventure Stats -->
+    <div class="hud-top-left">
+      <div class="region-banner">
+        <div id="regionName" class="region-name">Lantern Waste</div>
+        <div id="regionSub" class="region-sub">Snowy Woods of the Lamp-post</div>
+        <div id="heartsBar" class="hearts-bar" title="Explorer Health Hearts">❤️❤️❤️❤️❤️</div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-pill" id="pillKeys" title="Lair Keys Carried — Use to unlock Dragon Lairs!">
+          <span class="stat-icon">🗝️</span>
+          <span id="statKeys">0</span>
+        </div>
+        <div class="stat-pill" id="pillAcorns" title="Golden Star Acorns — Spend in Skills Shop (K)!">
+          <span class="stat-icon">🌰</span>
+          <span id="statAcorns">0</span>
+        </div>
+        <div class="stat-pill" id="pillDragons" title="Dragons Defeated">
+          <span class="stat-icon">🐉</span>
+          <span id="statDragons">0</span>
+        </div>
+        <div class="stat-pill" id="pillTreasures" title="Royal Mainland Treasures">
+          <span class="stat-icon">👑</span>
+          <span id="statTreasures">0 / 6</span>
+        </div>
+        <div class="stat-pill" id="pillIslands" title="Infinite Islands Discovered">
+          <span class="stat-icon">🏝️</span>
+          <span id="statIslands">0</span>
+        </div>
+      </div>
+
+      <div class="tools-row">
+        <div class="tool-badge unlocked" id="toolMap" title="Infinite Sea Chart & Compass">🧭 Map</div>
+        <div class="tool-badge locked" id="toolShovel" title="Talk to Mr. Tumnus or board the Dawn Treader for the Shovel">⛏️ Shovel</div>
+        <div class="tool-badge locked" id="toolLantern" title="Talk to Mr. Beaver for the Warm Lantern">🏮 Lantern</div>
+        <div class="tool-badge locked" id="toolSpyglass" title="Visit Aslan for the Golden Spyglass">🔭 Spyglass</div>
+      </div>
+    </div>
+
+    <!-- Top Right: Live Brass Minimap -->
+    <div class="hud-top-right">
+      <div id="minimapFrame" class="minimap-frame" title="Click to open the Infinite Sea Chart (M)">
+        <canvas id="minimapCanvas" width="210" height="210"></canvas>
+      </div>
+      <button id="btnOpenMap" class="btn-map-hud">🗺️ Sea Map (M)</button>
+    </div>
+
+    <!-- Center-Top Discovery Toast Banner -->
+    <div id="toastBanner" class="toast-banner hidden">
+      <span id="toastIcon" class="toast-icon">✨</span>
+      <div>
+        <div id="toastTitle" class="toast-title">Discovery!</div>
+        <div id="toastDesc" class="toast-desc">You found something wonderful!</div>
+      </div>
+    </div>
+
+    <!-- Bottom Left: Quick Utility Controls -->
+    <div class="hud-bottom-left">
+      <button id="btnBoatAction" class="btn-boat hidden">⛵ Sail Dawn Treader (SPACE)</button>
+      <button id="btnSkills" class="btn-skills" title="Spend Star Acorns to unlock Battle Skills! (K)">⚡ Skills (K)</button>
+      <button id="btnCompass" class="btn-hud" title="Firefly Guide (C)">✨ Guide (C)</button>
+      <button id="btnJournal" class="btn-hud" title="Treasure & Dragon Log (R)">📖 Log (R)</button>
+      <button id="btnMusic" class="btn-hud btn-icon" title="Toggle Background Music">🎵</button>
+      <button id="btnMute" class="btn-hud btn-icon" title="Mute / Unmute Sounds">🔊</button>
+    </div>
+
+    <!-- Bottom Right: Combat Action & Skill Hotbar -->
+    <div class="combat-bar">
+      <button id="btnAttack" class="skill-slot ready" title="Sword Slash / Deflect Fireballs (F)">
+        <span class="slot-key">F</span>
+        <span class="slot-icon">⚔️</span>
+        <span class="slot-label">Slash</span>
+      </button>
+      <button id="btnSkillBolt" class="skill-slot locked" title="Unlock Starlight Bolt in Skills (K)">
+        <span class="slot-key">1</span>
+        <span class="slot-icon">✨</span>
+        <span class="slot-label">Bolt</span>
+      </button>
+      <button id="btnSkillShield" class="skill-slot locked" title="Unlock Aslan's Golden Shield in Skills (K)">
+        <span class="slot-key">2</span>
+        <span class="slot-icon">🛡️</span>
+        <span class="slot-label">Shield</span>
+      </button>
+      <button id="btnSkillSpin" class="skill-slot locked" title="Unlock Whirlwind Spin in Skills (K)">
+        <span class="slot-key">3</span>
+        <span class="slot-icon">🌪️</span>
+        <span class="slot-label">Spin</span>
+      </button>
+    </div>
+
+    <!-- Dialogue Box -->
+    <div id="dialogueBox" class="dialogue-box hidden">
+      <div class="dialogue-header">
+        <span id="dialogueSpeaker" class="dialogue-speaker">Mr. Tumnus</span>
+        <span id="dialogueTitle" class="dialogue-role">Friendly Faun</span>
+      </div>
+      <p id="dialogueText" class="dialogue-text">Welcome to Narnia!</p>
+      <div class="dialogue-footer">
+        <span id="dialogueStep" class="dialogue-step">1 / 3</span>
+        <button id="btnDialogueNext" class="btn-primary btn-small">Next ▸ (SPACE)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Infinite Parchment Sea Chart Modal -->
+  <div id="mapModal" class="overlay">
+    <div class="parchment-modal">
+      <div class="modal-header">
+        <div>
+          <h2>🗺️ The Infinite Sea Chart of Narnia</h2>
+          <p class="modal-sub"><strong>Drag</strong> to pan • <strong>Click</strong> to drop a Pin • Hunt 🗝️ Keys to unlock 🐉 Dragon Lairs!</p>
+        </div>
+        <div class="modal-header-right">
+          <button id="btnZoomOut" class="btn-secondary btn-compact" title="Zoom Out">−</button>
+          <button id="btnZoomIn" class="btn-secondary btn-compact" title="Zoom In">+</button>
+          <button id="btnCenterMe" class="btn-secondary btn-compact" title="Center Map on You">🎯 Me</button>
+          <button id="btnCenterShip" class="btn-secondary btn-compact" title="Jump to Dawn Treader">⛵ Ship</button>
+          <button id="btnCenterNarnia" class="btn-secondary btn-compact" title="View Mainland Narnia">🏰 Narnia</button>
+          <button id="btnClearPin" class="btn-secondary btn-compact hidden">Clear Pin</button>
+          <button id="btnCloseMap" class="btn-close">✕ Close (M)</button>
+        </div>
+      </div>
+
+      <div class="map-canvas-wrap">
+        <canvas id="fullMapCanvas" width="1152" height="760"></canvas>
+      </div>
+
+      <div class="map-bottom-bar">
+        <div class="map-legend">
+          <span><strong style="color:#dc2626">▲</strong> You</span>
+          <span>⛵ Ship</span>
+          <span>🗝️ Lair Key</span>
+          <span>🐉 Dragon Lair</span>
+          <span><strong style="color:#cc1f1f">✕</strong> Treasure</span>
+          <span><strong>?</strong> Uncharted Island</span>
+        </div>
+        <div id="landmarkCard" class="landmark-card hidden">
+          <div class="landmark-card-info">
+            <span id="lmIcon" class="lm-icon">🏝️</span>
+            <div>
+              <strong id="lmName">Lone Starlight Isle</strong>
+              <p id="lmDesc">Tropical Palm Isle</p>
+            </div>
+          </div>
+          <div class="landmark-card-actions">
+            <button id="btnPinLandmark" class="btn-secondary">📍 Pin Here</button>
+            <button id="btnFastTravel" class="btn-primary btn-small">✨ Fast Travel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Acorn Battle Skills Shop Modal (K) -->
+  <div id="skillsModal" class="overlay">
+    <div class="journal-modal">
+      <div class="modal-header">
+        <div>
+          <h2>⚡ Acorn Battle Skills</h2>
+          <p class="modal-sub">Spend Golden Star Acorns (🌰) collected from exploration &amp; dragon victories to unlock powerful combat skills!</p>
+        </div>
+        <div class="modal-header-right">
+          <span id="skillsAcornBalance" class="explored-badge">🌰 0 Acorns Available</span>
+          <button id="btnCloseSkills" class="btn-close">✕ Close (K)</button>
+        </div>
+      </div>
+      <div id="skillsGrid" class="treasure-grid"></div>
+    </div>
+  </div>
+
+  <!-- Treasure Journal / Clues Modal (R) -->
+  <div id="journalModal" class="overlay">
+    <div class="journal-modal">
+      <div class="modal-header">
+        <div>
+          <h2>📖 Explorer’s Journal &amp; Dragon Log</h2>
+          <p class="modal-sub">Collect Keys, unlock Dragon Lairs, battle Dragons, and discover infinite treasure islands!</p>
+        </div>
+        <div class="modal-header-right">
+          <span id="voyageSummaryBadge" class="explored-badge">🐉 0 Dragons • 🏝️ 0 Islands • 💎 0 Loot</span>
+          <button id="btnResetGame" class="btn-secondary">↻ New Game</button>
+          <button id="btnCloseJournal" class="btn-close">✕ Close (R)</button>
+        </div>
+      </div>
+      <div id="treasureGrid" class="treasure-grid"></div>
+    </div>
+  </div>
+
+  <!-- Grand Victory Celebration Modal -->
+  <div id="victoryModal" class="overlay">
+    <div class="title-card victory-card">
+      <div class="crest-badge">👑 🐉 ⛵</div>
+      <h2>Dragon-Slayer &amp; High Explorer!</h2>
+      <p class="subtitle">Huzzah! You recovered all 6 Royal Mainland Treasures! Keep sailing the Dawn Treader to conquer infinite Dragon Lairs!</p>
+      <div id="victoryStats" class="title-features"></div>
+      <div class="title-actions">
+        <button id="btnKeepExploring" class="btn-primary">Battle More Infinite Dragons!</button>
+        <button id="btnPlayAgain" class="btn-secondary">Play Again From Wardrobe</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>

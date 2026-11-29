@@ -1,0 +1,2156 @@
+// Core Game Loop: Lair Keys, Dragon Battles, Acorn Skills, Sailable Dawn Treader & Infinite Islands
+import { SoundEngine } from './audio.js';
+import {
+  WORLD_WIDTH,
+  WORLD_HEIGHT,
+  SHIP_START,
+  LANDMARKS,
+  NPCS,
+  TREASURES,
+  CHIMES,
+  BRAZIERS,
+  WHIRLWINDS,
+  ACORNS,
+  MAINLAND_KEYS,
+  MAINLAND_LAIRS,
+  WILD_DRAGONS,
+  SKILLS,
+  isInWater,
+  isOnBridge,
+  canShipFloatAt,
+  findNearestLandingSpot,
+  getRegionAt,
+  generateWorldProps
+} from './worldData.js';
+import {
+  getIslandsInRect,
+  getIslandAtPoint,
+  getIslandById,
+  findNearestUndiscoveredIsland
+} from './infiniteIslands.js';
+import { MapRenderer, FOG_CELL_SIZE } from './mapRenderer.js';
+import { WorldRenderer } from './worldRenderer.js';
+
+const SAVE_KEY = 'narnia_dragon_quest_v3';
+
+class NarniaGame {
+  constructor() {
+    this.sound = new SoundEngine();
+    this.props = generateWorldProps();
+    this.mapRenderer = new MapRenderer(this.props);
+    this.worldRenderer = new WorldRenderer(this.props);
+
+    this.worldCanvas = document.getElementById('worldCanvas');
+    this.worldCtx = this.worldCanvas.getContext('2d');
+    this.minimapCanvas = document.getElementById('minimapCanvas');
+    this.fullMapCanvas = document.getElementById('fullMapCanvas');
+
+    this.keys = new Set();
+    this.state = this.createFreshState();
+    this.time = 0;
+    this.lastFrame = performance.now();
+    this.stepSoundTimer = 0;
+    this.wakeTimer = 0;
+    this.toastTimer = null;
+    this.started = false;
+
+    this.mapDrag = { active: false, moved: false, startX: 0, startY: 0, origCx: 0, origCy: 0 };
+
+    this.resizeCanvas();
+    window.addEventListener('resize', () => this.resizeCanvas());
+
+    this.bindUI();
+    this.bindInputs();
+
+    if (localStorage.getItem(SAVE_KEY)) {
+      document.getElementById('btnContinue').classList.remove('hidden');
+    }
+
+    requestAnimationFrame((now) => this.loop(now));
+  }
+
+  createFreshState() {
+    const fogSet = new Set();
+    const state = {
+      player: {
+        x: 335,
+        y: 2155,
+        facingAngle: -0.45,
+        moving: false,
+        hp: 5,
+        maxHp: 5
+      },
+      ship: {
+        x: SHIP_START.x,
+        y: SHIP_START.y,
+        angle: 0,
+        moving: false
+      },
+      inBoat: false,
+      shipWake: [],
+      camera: { x: 0, y: 1500 },
+      mapView: { cx: WORLD_WIDTH * 0.52, cy: WORLD_HEIGHT * 0.5, zoom: 0.27 },
+      fogSet,
+      trailHistory: [{ x: 335, y: 2155 }],
+      discoveredLandmarks: [...LANDMARKS.filter(l => l.discoveredByDefault).map(l => l.id), 'dawn_treader'],
+      discoveredIslands: [],
+      talkedNpcs: [],
+      tools: ['map'],
+      revealedTreasures: TREASURES.filter(t => t.revealedByDefault).map(t => t.id),
+      collectedTreasures: [],
+      collectedIslandTreasures: [],
+      collectedAcorns: [],
+      acornBalance: 0,
+      collectedKeyIds: [],
+      keysHeld: 0,
+      unlockedLairs: [],
+      defeatedDragons: [],
+      skills: {}, // { skillId: level }
+      cooldowns: { slash: 0, bolt: 0, shield: 0, spin: 0, dash: 0 },
+      shieldTimer: 0,
+      invulnTimer: 0,
+      dashTimer: 0,
+      activeDragons: [],
+      slashes: [],
+      projectiles: [],
+      floatingTexts: [],
+      chimeProgress: 0,
+      litBraziers: [],
+      waypoint: null,
+      moveTarget: null,
+      selectedLandmarkId: null,
+      selectedIslandId: null,
+      nearbyInteractable: null,
+      activeDialogue: null,
+      mapOpen: false,
+      journalOpen: false,
+      skillsOpen: false,
+      victoryShown: false,
+      particles: [],
+      whirlwinds: WHIRLWINDS.map(w => ({ ...w, x: w.cx, y: w.cy }))
+    };
+    this.revealFogAround(state, state.player.x, state.player.y, 330);
+    this.syncWorldDragons(state);
+    return state;
+  }
+
+  // Spawn any wild or unlocked-lair dragons that haven't been defeated yet
+  spawnDragonInstance(def, lairRef = null) {
+    return {
+      ...def,
+      x: def.homeX,
+      y: def.homeY,
+      hp: def.maxHp,
+      angle: 0,
+      fireCooldown: 1.2 + Math.random() * 0.8,
+      hitFlash: 0,
+      strafeDir: Math.random() < 0.5 ? 1 : -1,
+      lairRef
+    };
+  }
+
+  syncWorldDragons(state) {
+    const existingIds = new Set(state.activeDragons.map(d => d.id));
+    for (const wd of WILD_DRAGONS) {
+      if (!state.defeatedDragons.includes(wd.id) && !existingIds.has(wd.id)) {
+        state.activeDragons.push(this.spawnDragonInstance(wd));
+        existingIds.add(wd.id);
+      }
+    }
+    for (const lair of MAINLAND_LAIRS) {
+      if (state.unlockedLairs.includes(lair.id) && !state.defeatedDragons.includes(lair.dragon.id) && !existingIds.has(lair.dragon.id)) {
+        state.activeDragons.push(this.spawnDragonInstance(lair.dragon, lair));
+        existingIds.add(lair.dragon.id);
+      }
+    }
+  }
+
+  saveGame() {
+    try {
+      const data = {
+        player: this.state.player,
+        ship: this.state.ship,
+        inBoat: this.state.inBoat,
+        fogKeys: Array.from(this.state.fogSet).slice(-4000),
+        trailHistory: this.state.trailHistory.slice(-260),
+        discoveredLandmarks: this.state.discoveredLandmarks,
+        discoveredIslands: this.state.discoveredIslands,
+        talkedNpcs: this.state.talkedNpcs,
+        tools: this.state.tools,
+        revealedTreasures: this.state.revealedTreasures,
+        collectedTreasures: this.state.collectedTreasures,
+        collectedIslandTreasures: this.state.collectedIslandTreasures,
+        collectedAcorns: this.state.collectedAcorns,
+        acornBalance: this.state.acornBalance,
+        collectedKeyIds: this.state.collectedKeyIds,
+        keysHeld: this.state.keysHeld,
+        unlockedLairs: this.state.unlockedLairs,
+        defeatedDragons: this.state.defeatedDragons,
+        skills: this.state.skills,
+        chimeProgress: this.state.chimeProgress,
+        litBraziers: this.state.litBraziers,
+        waypoint: this.state.waypoint,
+        victoryShown: this.state.victoryShown
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  loadGame() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      this.state = this.createFreshState();
+      if (data.player) Object.assign(this.state.player, data.player);
+      if (data.ship) Object.assign(this.state.ship, data.ship);
+      this.state.inBoat = !!data.inBoat;
+      if (Array.isArray(data.fogKeys)) this.state.fogSet = new Set(data.fogKeys);
+      if (Array.isArray(data.trailHistory)) this.state.trailHistory = data.trailHistory;
+      if (Array.isArray(data.discoveredLandmarks)) this.state.discoveredLandmarks = data.discoveredLandmarks;
+      if (Array.isArray(data.discoveredIslands)) this.state.discoveredIslands = data.discoveredIslands;
+      if (Array.isArray(data.talkedNpcs)) this.state.talkedNpcs = data.talkedNpcs;
+      if (Array.isArray(data.tools)) this.state.tools = data.tools;
+      if (Array.isArray(data.revealedTreasures)) this.state.revealedTreasures = data.revealedTreasures;
+      if (Array.isArray(data.collectedTreasures)) this.state.collectedTreasures = data.collectedTreasures;
+      if (Array.isArray(data.collectedIslandTreasures)) this.state.collectedIslandTreasures = data.collectedIslandTreasures;
+      if (Array.isArray(data.collectedAcorns)) this.state.collectedAcorns = data.collectedAcorns;
+      if (typeof data.acornBalance === 'number') this.state.acornBalance = data.acornBalance;
+      if (Array.isArray(data.collectedKeyIds)) this.state.collectedKeyIds = data.collectedKeyIds;
+      if (typeof data.keysHeld === 'number') this.state.keysHeld = data.keysHeld;
+      if (Array.isArray(data.unlockedLairs)) this.state.unlockedLairs = data.unlockedLairs;
+      if (Array.isArray(data.defeatedDragons)) this.state.defeatedDragons = data.defeatedDragons;
+      if (data.skills && typeof data.skills === 'object') this.state.skills = data.skills;
+      if (typeof data.chimeProgress === 'number') this.state.chimeProgress = data.chimeProgress;
+      if (Array.isArray(data.litBraziers)) this.state.litBraziers = data.litBraziers;
+      if (data.waypoint) this.state.waypoint = data.waypoint;
+      this.state.victoryShown = !!data.victoryShown;
+      this.state.activeDragons = [];
+      this.syncWorldDragons(this.state);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.worldCanvas.width = Math.floor(window.innerWidth * dpr);
+    this.worldCanvas.height = Math.floor(window.innerHeight * dpr);
+    this.worldCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  bindUI() {
+    document.getElementById('btnStartNew').addEventListener('click', () => {
+      this.sound.init();
+      this.sound.playDiscoverLandmark();
+      this.state = this.createFreshState();
+      this.saveGame();
+      this.startAdventure();
+      this.showToast('⚔️', 'Welcome to Narnia Dragon Quest!', 'Collect 🗝️ Keys to unlock 🐉 Dragon Lairs, slash dragons with [F], and spend 🌰 Acorns in Skills [K]!');
+    });
+
+    document.getElementById('btnContinue').addEventListener('click', () => {
+      this.sound.init();
+      this.loadGame();
+      this.startAdventure();
+      this.showToast('🧭', 'Welcome Back, Dragon-Slayer!', 'Your keys, skills, ship, and map are ready!');
+    });
+
+    document.getElementById('btnOpenMap').addEventListener('click', () => this.toggleMap());
+    document.getElementById('minimapFrame').addEventListener('click', () => this.toggleMap());
+    document.getElementById('btnCloseMap').addEventListener('click', () => this.toggleMap(false));
+
+    document.getElementById('btnSkills').addEventListener('click', () => this.toggleSkills());
+    document.getElementById('btnCloseSkills').addEventListener('click', () => this.toggleSkills(false));
+
+    document.getElementById('btnAttack').addEventListener('click', () => this.performSwordSlash());
+    document.getElementById('btnSkillBolt').addEventListener('click', () => this.castStarlightBolt());
+    document.getElementById('btnSkillShield').addEventListener('click', () => this.castGoldenShield());
+    document.getElementById('btnSkillSpin').addEventListener('click', () => this.castWhirlwindSlash());
+
+    document.getElementById('btnBoatAction').addEventListener('click', () => {
+      if (this.state.nearbyInteractable && (this.state.nearbyInteractable.type === 'board_ship' || this.state.nearbyInteractable.type === 'land_ship')) {
+        this.interactWith(this.state.nearbyInteractable);
+      }
+    });
+
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      this.state.mapView.zoom = Math.min(0.55, this.state.mapView.zoom * 1.25);
+    });
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+      this.state.mapView.zoom = Math.max(0.11, this.state.mapView.zoom / 1.25);
+    });
+    document.getElementById('btnCenterMe').addEventListener('click', () => {
+      this.state.mapView.cx = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+      this.state.mapView.cy = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    });
+    document.getElementById('btnCenterShip').addEventListener('click', () => {
+      this.state.mapView.cx = this.state.ship.x;
+      this.state.mapView.cy = this.state.ship.y;
+      this.state.mapView.zoom = Math.max(0.22, this.state.mapView.zoom);
+      this.selectShipCard();
+    });
+    document.getElementById('btnCenterNarnia').addEventListener('click', () => {
+      this.state.mapView.cx = WORLD_WIDTH * 0.5;
+      this.state.mapView.cy = WORLD_HEIGHT * 0.5;
+      this.state.mapView.zoom = 0.27;
+    });
+
+    document.getElementById('btnClearPin').addEventListener('click', () => {
+      this.state.waypoint = null;
+      this.updateClearPinButton();
+      this.saveGame();
+    });
+
+    document.getElementById('btnPinLandmark').addEventListener('click', () => {
+      if (this.state.selectedIslandId) {
+        const isl = getIslandById(this.state.selectedIslandId);
+        if (!isl) return;
+        this.state.waypoint = { x: isl.cx, y: isl.cy, label: isl.name };
+        this.sound.playPinDrop();
+        this.updateClearPinButton();
+        this.saveGame();
+        this.showToast('📍', 'Compass Pin Placed!', `Sail toward ${isl.name}!`);
+        return;
+      }
+      if (this.state.selectedLandmarkId === '__ship__') {
+        this.state.waypoint = { x: this.state.ship.x, y: this.state.ship.y, label: 'The Dawn Treader' };
+        this.sound.playPinDrop();
+        this.updateClearPinButton();
+        this.saveGame();
+        return;
+      }
+      const lm = LANDMARKS.find(l => l.id === this.state.selectedLandmarkId);
+      if (!lm) return;
+      this.state.waypoint = { x: lm.x, y: lm.y, label: lm.name };
+      this.sound.playPinDrop();
+      this.updateClearPinButton();
+      this.saveGame();
+      this.showToast('📍', 'Compass Pin Placed!', `Follow the golden arrow to ${lm.name}.`);
+    });
+
+    document.getElementById('btnFastTravel').addEventListener('click', () => {
+      if (this.state.selectedIslandId) {
+        const isl = getIslandById(this.state.selectedIslandId);
+        if (!isl || !this.state.discoveredIslands.includes(isl.id)) return;
+        this.state.inBoat = false;
+        this.state.player.x = isl.dock.landX;
+        this.state.player.y = isl.dock.landY;
+        this.state.ship.x = isl.dock.seaX;
+        this.state.ship.y = isl.dock.seaY;
+        this.state.moveTarget = null;
+        this.spawnBurst(this.state.player.x, this.state.player.y, '#fde047', 26);
+        this.sound.playBoardShip();
+        this.toggleMap(false);
+        this.snapCamera();
+        this.updateHUD();
+        this.showToast('⛵', `Sailed to ${isl.name}!`, 'Look for the island Key & Dragon Lair!');
+        this.saveGame();
+        return;
+      }
+
+      if (this.state.selectedLandmarkId === '__ship__') {
+        this.boardShip();
+        this.toggleMap(false);
+        this.snapCamera();
+        return;
+      }
+
+      const lm = LANDMARKS.find(l => l.id === this.state.selectedLandmarkId);
+      if (!lm || !this.state.discoveredLandmarks.includes(lm.id)) return;
+      this.state.inBoat = false;
+      if (lm.id === 'dawn_treader') {
+        this.state.player.x = 3295;
+        this.state.player.y = 1848;
+        this.state.ship.x = SHIP_START.x;
+        this.state.ship.y = SHIP_START.y;
+        this.state.ship.angle = 0;
+      } else {
+        this.state.player.x = lm.x;
+        this.state.player.y = lm.y + 42;
+        if (isInWater(this.state.player.x, this.state.player.y)) this.state.player.y = lm.y;
+      }
+      this.state.moveTarget = null;
+      this.spawnBurst(this.state.player.x, this.state.player.y, '#fde047', 26);
+      this.sound.playDiscoverLandmark();
+      this.toggleMap(false);
+      this.snapCamera();
+      this.updateHUD();
+      this.saveGame();
+    });
+
+    document.getElementById('btnJournal').addEventListener('click', () => this.toggleJournal());
+    document.getElementById('btnCloseJournal').addEventListener('click', () => this.toggleJournal(false));
+
+    document.getElementById('btnCompass').addEventListener('click', () => this.triggerFireflyGuide());
+
+    document.getElementById('btnMute').addEventListener('click', (e) => {
+      this.sound.init();
+      const muted = this.sound.toggleMute();
+      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+    });
+
+    document.getElementById('btnMusic').addEventListener('click', (e) => {
+      this.sound.init();
+      const on = this.sound.toggleMusic();
+      e.currentTarget.textContent = on ? '🎵' : '🔕';
+    });
+
+    document.getElementById('btnDialogueNext').addEventListener('click', () => this.advanceDialogue());
+
+    document.getElementById('btnResetGame').addEventListener('click', () => {
+      this.toggleJournal(false);
+      this.state = this.createFreshState();
+      this.saveGame();
+      this.snapCamera();
+      this.updateHUD();
+      this.showToast('🚪', 'New Narnia Dragon Quest!', 'You stepped through the Wardrobe once again!');
+    });
+
+    document.getElementById('btnKeepExploring').addEventListener('click', () => {
+      document.getElementById('victoryModal').classList.remove('visible');
+    });
+
+    document.getElementById('btnPlayAgain').addEventListener('click', () => {
+      document.getElementById('victoryModal').classList.remove('visible');
+      this.state = this.createFreshState();
+      this.saveGame();
+      this.snapCamera();
+      this.updateHUD();
+      this.sound.playDiscoverLandmark();
+    });
+
+    // Map Pan/Drag/Zoom
+    this.fullMapCanvas.addEventListener('mousedown', (e) => {
+      this.mapDrag = {
+        active: true,
+        moved: false,
+        startX: e.clientX,
+        startY: e.clientY,
+        origCx: this.state.mapView.cx,
+        origCy: this.state.mapView.cy
+      };
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!this.mapDrag.active || !this.state.mapOpen) return;
+      const dx = e.clientX - this.mapDrag.startX;
+      const dy = e.clientY - this.mapDrag.startY;
+      if (Math.hypot(dx, dy) > 6) this.mapDrag.moved = true;
+      if (this.mapDrag.moved) {
+        const rect = this.fullMapCanvas.getBoundingClientRect();
+        const scaleCanvasToCss = this.fullMapCanvas.width / rect.width;
+        this.state.mapView.cx = this.mapDrag.origCx - (dx * scaleCanvasToCss) / this.state.mapView.zoom;
+        this.state.mapView.cy = this.mapDrag.origCy - (dy * scaleCanvasToCss) / this.state.mapView.zoom;
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (!this.mapDrag.active) return;
+      const wasClick = !this.mapDrag.moved;
+      this.mapDrag.active = false;
+      if (wasClick && this.state.mapOpen && e.target === this.fullMapCanvas) {
+        this.handleFullMapClick(e);
+      }
+    });
+
+    this.fullMapCanvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.state.mapOpen) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        this.state.mapView.zoom = Math.max(0.11, Math.min(0.55, this.state.mapView.zoom * factor));
+      },
+      { passive: false }
+    );
+  }
+
+  bindInputs() {
+    window.addEventListener('keydown', (e) => {
+      if (!this.started) return;
+      const code = e.code;
+
+      if (code === 'KeyM') {
+        e.preventDefault();
+        if (this.state.journalOpen) this.toggleJournal(false);
+        if (this.state.skillsOpen) this.toggleSkills(false);
+        this.toggleMap();
+        return;
+      }
+      if (code === 'KeyR') {
+        e.preventDefault();
+        if (this.state.mapOpen) this.toggleMap(false);
+        if (this.state.skillsOpen) this.toggleSkills(false);
+        this.toggleJournal();
+        return;
+      }
+      if (code === 'KeyK') {
+        e.preventDefault();
+        if (this.state.mapOpen) this.toggleMap(false);
+        if (this.state.journalOpen) this.toggleJournal(false);
+        this.toggleSkills();
+        return;
+      }
+      if (code === 'Escape') {
+        if (this.state.mapOpen) this.toggleMap(false);
+        if (this.state.journalOpen) this.toggleJournal(false);
+        if (this.state.skillsOpen) this.toggleSkills(false);
+        if (this.state.activeDialogue) this.closeDialogue();
+        return;
+      }
+
+      if (this.state.mapOpen || this.state.journalOpen || this.state.skillsOpen) return;
+
+      if (code === 'KeyC') {
+        this.triggerFireflyGuide();
+        return;
+      }
+      if (code === 'KeyF' || code === 'KeyJ') {
+        e.preventDefault();
+        if (!this.state.activeDialogue) this.performSwordSlash();
+        return;
+      }
+      if (code === 'Digit1') {
+        if (!this.state.activeDialogue) this.castStarlightBolt();
+        return;
+      }
+      if (code === 'Digit2') {
+        if (!this.state.activeDialogue) this.castGoldenShield();
+        return;
+      }
+      if (code === 'Digit3') {
+        if (!this.state.activeDialogue) this.castWhirlwindSlash();
+        return;
+      }
+      if (code === 'ShiftLeft' || code === 'ShiftRight') {
+        if (!this.state.activeDialogue) this.performDash();
+        return;
+      }
+
+      if (code === 'Space' || code === 'KeyE' || code === 'Enter') {
+        if (this.state.activeDialogue) {
+          e.preventDefault();
+          this.advanceDialogue();
+          return;
+        }
+        if (this.state.nearbyInteractable) {
+          e.preventDefault();
+          this.interactWith(this.state.nearbyInteractable);
+          return;
+        }
+        // Pressing SPACE while fighting a dragon swings your sword too!
+        if (code === 'Space') {
+          e.preventDefault();
+          this.performSwordSlash();
+          return;
+        }
+      }
+
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) {
+        this.keys.add(code);
+        this.state.moveTarget = null;
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    // Click-to-walk / Click-to-attack-dragon / Click-to-interact
+    this.worldCanvas.addEventListener('mousedown', (e) => {
+      if (!this.started || this.state.mapOpen || this.state.journalOpen || this.state.skillsOpen) return;
+      this.sound.init();
+
+      if (this.state.activeDialogue) {
+        this.advanceDialogue();
+        return;
+      }
+
+      const rect = this.worldCanvas.getBoundingClientRect();
+      const worldX = e.clientX - rect.left + this.state.camera.x;
+      const worldY = e.clientY - rect.top + this.state.camera.y;
+
+      // Clicking directly on an active dragon swings sword (if close) or fires Starlight Bolt (if unlocked)!
+      for (const dr of this.state.activeDragons) {
+        if (dr.hp <= 0) continue;
+        if (Math.hypot(worldX - dr.x, worldY - (dr.y - 18)) < 68) {
+          const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+          const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+          this.state.player.facingAngle = Math.atan2(dr.y - py, dr.x - px);
+          if (Math.hypot(dr.x - px, dr.y - py) < 125) {
+            this.performSwordSlash();
+          } else if (this.state.skills.starlight_bolt) {
+            this.castStarlightBolt(dr);
+          } else {
+            this.state.moveTarget = { x: dr.x, y: dr.y };
+            this.performSwordSlash();
+          }
+          return;
+        }
+      }
+
+      if (
+        this.state.nearbyInteractable &&
+        Math.hypot(worldX - this.state.nearbyInteractable.x, worldY - this.state.nearbyInteractable.y) < 88
+      ) {
+        this.interactWith(this.state.nearbyInteractable);
+        return;
+      }
+
+      this.state.moveTarget = { x: worldX, y: worldY };
+    });
+  }
+
+  startAdventure() {
+    this.started = true;
+    document.getElementById('titleOverlay').classList.remove('visible');
+    document.getElementById('hud').classList.remove('hidden');
+    this.snapCamera();
+    this.updateHUD();
+  }
+
+  snapCamera() {
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const tx = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const ty = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    this.state.camera.x = tx - viewW / 2;
+    this.state.camera.y = ty - viewH / 2;
+  }
+
+  // ==================== COMBAT & ACORN SKILLS ====================
+
+  getAttackPower() {
+    return 1 + (this.state.skills.dragon_blade || 0);
+  }
+
+  spawnFloatingText(x, y, text, color = '#fef08a') {
+    this.state.floatingTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
+
+  performSwordSlash() {
+    if (this.state.cooldowns.slash > 0) return;
+    this.state.cooldowns.slash = 0.32;
+    this.sound.playSwordSwing();
+
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+
+    // Auto-face nearest close dragon so combat feels responsive for an 8-year-old!
+    let angle = this.state.inBoat ? this.state.ship.angle : this.state.player.facingAngle;
+    let nearest = null;
+    let bestD = 140;
+    for (const dr of this.state.activeDragons) {
+      if (dr.hp <= 0) continue;
+      const d = Math.hypot(dr.x - px, dr.y - py);
+      if (d < bestD) {
+        bestD = d;
+        nearest = dr;
+      }
+    }
+    if (nearest) {
+      angle = Math.atan2(nearest.y - py, nearest.x - px);
+      this.state.player.facingAngle = angle;
+    }
+
+    const radius = 84;
+    const dmg = this.getAttackPower();
+    this.state.slashes.push({
+      x: px,
+      y: py,
+      angle,
+      radius,
+      fiery: (this.state.skills.dragon_blade || 0) > 0,
+      whirlwind: false,
+      life: 0.2,
+      maxLife: 0.2
+    });
+
+    // Hit Dragons in front arc!
+    for (const dr of this.state.activeDragons) {
+      if (dr.hp <= 0) continue;
+      const dist = Math.hypot(dr.x - px, dr.y - py);
+      if (dist <= radius + 36) {
+        const aToDr = Math.atan2(dr.y - py, dr.x - px);
+        const diff = Math.abs(Math.atan2(Math.sin(aToDr - angle), Math.cos(aToDr - angle)));
+        if (diff <= 1.25 || dist < 52) {
+          this.damageDragon(dr, dmg, Math.cos(aToDr) * 34, Math.sin(aToDr) * 34);
+        }
+      }
+    }
+
+    // Sword Deflection! Slash an incoming dragon fireball to send it flying right back!
+    for (const pr of this.state.projectiles) {
+      if (!pr.fromDragon) continue;
+      const d = Math.hypot(pr.x - px, pr.y - py);
+      if (d <= radius + 24) {
+        pr.fromDragon = false;
+        pr.vx = -pr.vx * 1.45;
+        pr.vy = -pr.vy * 1.45;
+        pr.color = '#fde047';
+        pr.damage = dmg + 1;
+        pr.life = 1.6;
+        this.sound.playShieldBlock();
+        this.spawnFloatingText(pr.x, pr.y - 16, 'DEFLECT!', '#fde047');
+        this.spawnBurst(pr.x, pr.y, '#fde047', 10);
+      }
+    }
+  }
+
+  castStarlightBolt(explicitTarget = null) {
+    if (!this.state.skills.starlight_bolt) {
+      this.showToast('✨', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 3 Star Acorns to unlock Starlight Bolt!');
+      return;
+    }
+    if (this.state.cooldowns.bolt > 0) return;
+    this.state.cooldowns.bolt = 1.5;
+    this.sound.playSkillCast();
+
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+
+    // Auto-aim at nearest dragon in range
+    let target = explicitTarget;
+    if (!target) {
+      let bestD = 560;
+      for (const dr of this.state.activeDragons) {
+        if (dr.hp <= 0) continue;
+        const d = Math.hypot(dr.x - px, dr.y - py);
+        if (d < bestD) { bestD = d; target = dr; }
+      }
+    }
+    const angle = target
+      ? Math.atan2(target.y - py, target.x - px)
+      : this.state.inBoat
+      ? this.state.ship.angle
+      : this.state.player.facingAngle;
+
+    this.state.projectiles.push({
+      x: px + Math.cos(angle) * 24,
+      y: py - 14 + Math.sin(angle) * 24,
+      vx: Math.cos(angle) * 470,
+      vy: Math.sin(angle) * 470,
+      radius: 12,
+      color: '#fde047',
+      fromDragon: false,
+      homing: true,
+      damage: this.getAttackPower() + 1,
+      life: 1.9
+    });
+    this.spawnBurst(px, py - 14, '#fde047', 10);
+  }
+
+  castGoldenShield() {
+    if (!this.state.skills.aslan_shield) {
+      this.showToast('🛡️', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 4 Star Acorns to unlock Aslan’s Golden Shield!');
+      return;
+    }
+    if (this.state.cooldowns.shield > 0) return;
+    this.state.cooldowns.shield = 9.0;
+    this.state.shieldTimer = 5.0;
+    this.sound.playSkillCast();
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    this.spawnBurst(px, py - 14, '#facc15', 22);
+    this.spawnFloatingText(px, py - 46, 'GOLDEN SHIELD!', '#fde047');
+  }
+
+  castWhirlwindSlash() {
+    if (!this.state.skills.whirlwind_slash) {
+      this.showToast('🌪️', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 5 Star Acorns to unlock Whirlwind Spin Slash!');
+      return;
+    }
+    if (this.state.cooldowns.spin > 0) return;
+    this.state.cooldowns.spin = 5.5;
+    this.sound.playSkillCast();
+    this.sound.playSwordSwing();
+
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    const radius = 148;
+    const dmg = this.getAttackPower() + 2;
+
+    this.state.slashes.push({
+      x: px,
+      y: py,
+      angle: 0,
+      radius,
+      whirlwind: true,
+      life: 0.36,
+      maxLife: 0.36
+    });
+    this.spawnBurst(px, py - 12, '#fde047', 30);
+
+    for (const dr of this.state.activeDragons) {
+      if (dr.hp <= 0) continue;
+      const d = Math.hypot(dr.x - px, dr.y - py);
+      if (d <= radius + 34) {
+        const a = Math.atan2(dr.y - py, dr.x - px);
+        this.damageDragon(dr, dmg, Math.cos(a) * 65, Math.sin(a) * 65);
+      }
+    }
+
+    // Blast away all nearby dragon fireballs!
+    for (let i = this.state.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.state.projectiles[i];
+      if (pr.fromDragon && Math.hypot(pr.x - px, pr.y - py) <= radius + 24) {
+        this.spawnBurst(pr.x, pr.y, '#fef08a', 8);
+        this.state.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  performDash() {
+    if (!this.state.skills.swift_boots || this.state.cooldowns.dash > 0) return;
+    this.state.cooldowns.dash = 2.2;
+    this.state.dashTimer = 0.24;
+    this.state.invulnTimer = Math.max(this.state.invulnTimer, 0.32);
+    this.sound.playCompassPulse();
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    this.spawnBurst(px, py, '#bae6fd', 14);
+  }
+
+  damageDragon(dr, amount, knockX = 0, knockY = 0) {
+    if (dr.hp <= 0) return;
+    dr.hp = Math.max(0, dr.hp - amount);
+    dr.hitFlash = 0.18;
+    dr.x += knockX;
+    dr.y += knockY;
+    this.sound.playDragonHit();
+    this.spawnBurst(dr.x, dr.y - 16, '#fb923c', 14);
+    this.spawnFloatingText(dr.x, dr.y - 44, `-${amount}!`, '#fef08a');
+
+    if (dr.hp <= 0) {
+      this.onDragonDefeated(dr);
+    }
+  }
+
+  onDragonDefeated(dr) {
+    if (!this.state.defeatedDragons.includes(dr.id)) {
+      this.state.defeatedDragons.push(dr.id);
+    }
+    const reward = dr.acornReward || 4;
+    this.state.acornBalance += reward;
+    // Heal +1 heart on every dragon victory!
+    this.state.player.hp = Math.min(this.state.player.maxHp, this.state.player.hp + 1);
+
+    this.sound.playDragonDefeat();
+    this.spawnBurst(dr.x, dr.y - 15, '#facc15', 44);
+    this.spawnBurst(dr.x, dr.y - 15, '#f97316', 26);
+    this.spawnFloatingText(dr.x, dr.y - 52, `+${reward} 🌰 ACORNS!`, '#fde047');
+
+    const extra = dr.lairRef && dr.lairRef.hoardName ? ` Found ${dr.lairRef.hoardIcon} ${dr.lairRef.hoardName} &` : '';
+    this.showToast(
+      '🐉',
+      `Victory! Defeated ${dr.name}!`,
+      `${extra} Won +${reward} Golden Star Acorns! Press [K] to unlock Battle Skills!`
+    );
+
+    this.updateHUD();
+    this.saveGame();
+  }
+
+  damagePlayer(amount = 1) {
+    if (this.state.invulnTimer > 0) return;
+    if (this.state.shieldTimer > 0) {
+      this.sound.playShieldBlock();
+      const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+      const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+      this.spawnFloatingText(px, py - 42, 'BLOCKED!', '#fde047');
+      return;
+    }
+
+    this.state.player.hp = Math.max(0, this.state.player.hp - amount);
+    this.state.invulnTimer = 1.25;
+    this.sound.playPlayerHurt();
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    this.spawnBurst(px, py - 15, '#ef4444', 16);
+    this.spawnFloatingText(px, py - 40, '-1 ❤️', '#fca5a5');
+    this.updateHUD();
+
+    if (this.state.player.hp <= 0) {
+      // Kid-friendly Aslan Rescue! Restore full health & move to nearest safe spot
+      this.state.player.hp = this.state.player.maxHp;
+      this.state.invulnTimer = 2.0;
+      this.state.projectiles = [];
+      this.state.moveTarget = null;
+
+      // Reset nearby active dragons back to their home & full HP so battle is fresh
+      for (const dr of this.state.activeDragons) {
+        if (dr.hp > 0) {
+          dr.x = dr.homeX;
+          dr.y = dr.homeY;
+          dr.hp = dr.maxHp;
+        }
+      }
+
+      const curIsl = getIslandAtPoint(px, py, 30);
+      if (curIsl && curIsl.dock) {
+        this.state.inBoat = false;
+        this.state.player.x = curIsl.dock.landX;
+        this.state.player.y = curIsl.dock.landY;
+      } else if (!this.state.inBoat) {
+        this.state.player.x = 470;
+        this.state.player.y = 2050;
+      }
+      this.snapCamera();
+      this.sound.playDiscoverLandmark();
+      this.updateHUD();
+      this.showToast('🦁', 'Aslan Restored Your Courage!', 'Full Hearts restored! Try unlocking a Battle Skill [K] and challenge the dragon again!');
+    }
+  }
+
+  // ==================== ACORN SKILLS SHOP MODAL ====================
+
+  toggleSkills(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !this.state.skillsOpen;
+    this.state.skillsOpen = next;
+    const modal = document.getElementById('skillsModal');
+    if (next) {
+      this.sound.playMapOpen();
+      this.renderSkillsShop();
+      modal.classList.add('visible');
+    } else {
+      this.sound.playMapClose();
+      modal.classList.remove('visible');
+    }
+  }
+
+  renderSkillsShop() {
+    document.getElementById('skillsAcornBalance').textContent = `🌰 ${this.state.acornBalance} Acorns Available`;
+    const grid = document.getElementById('skillsGrid');
+    grid.innerHTML = '';
+
+    for (const sk of SKILLS) {
+      const lvl = this.state.skills[sk.id] || 0;
+      const maxed = lvl >= sk.maxLevel;
+      const cost = sk.cost + lvl * 2;
+      const canAfford = !maxed && this.state.acornBalance >= cost;
+
+      const card = document.createElement('div');
+      card.className = `treasure-card${maxed ? ' found' : ''}`;
+      const badge = maxed
+        ? sk.maxLevel > 1
+          ? `★ MAX (Lv.${lvl})`
+          : '✓ Unlocked'
+        : sk.maxLevel > 1
+        ? `Lv.${lvl}/${sk.maxLevel}`
+        : `Key: ${sk.hotkey}`;
+
+      card.innerHTML = `
+        <div class="treasure-card-top">
+          <div class="treasure-card-title">
+            <span class="treasure-card-icon">${sk.icon}</span>
+            <span>${sk.name}</span>
+          </div>
+          <span class="treasure-status">${badge}</span>
+        </div>
+        <p class="treasure-card-desc">${sk.desc}</p>
+      `;
+
+      if (!maxed) {
+        const buyBtn = document.createElement('button');
+        buyBtn.className = canAfford ? 'btn-primary btn-small' : 'btn-secondary';
+        buyBtn.textContent = canAfford ? `⚡ Unlock for ${cost} 🌰` : `Need ${cost} 🌰 Acorns`;
+        buyBtn.disabled = !canAfford;
+        if (!canAfford) buyBtn.style.opacity = '0.6';
+        buyBtn.addEventListener('click', () => this.buySkill(sk, cost));
+        card.appendChild(buyBtn);
+      }
+
+      grid.appendChild(card);
+    }
+  }
+
+  buySkill(sk, cost) {
+    if (this.state.acornBalance < cost) return;
+    this.state.acornBalance -= cost;
+    this.state.skills[sk.id] = (this.state.skills[sk.id] || 0) + 1;
+
+    if (sk.id === 'heart_narnia') {
+      this.state.player.maxHp += 2;
+      this.state.player.hp = this.state.player.maxHp;
+    }
+
+    this.sound.playTreasureFanfare();
+    this.renderSkillsShop();
+    this.updateHUD();
+    this.saveGame();
+    this.showToast(sk.icon, `Skill Unlocked: ${sk.name}!`, sk.desc);
+  }
+
+  // ==================== MAP & JOURNAL ====================
+
+  toggleMap(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !this.state.mapOpen;
+    this.state.mapOpen = next;
+    const modal = document.getElementById('mapModal');
+    if (next) {
+      this.sound.playMapOpen();
+      const activeX = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+      const activeY = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+      if (activeX > 3150 || activeX < 0 || activeY < 0 || activeY > WORLD_HEIGHT) {
+        this.state.mapView.cx = activeX;
+        this.state.mapView.cy = activeY;
+        this.state.mapView.zoom = 0.2;
+      } else {
+        this.state.mapView.cx = WORLD_WIDTH * 0.56;
+        this.state.mapView.cy = WORLD_HEIGHT * 0.5;
+        this.state.mapView.zoom = 0.26;
+      }
+      modal.classList.add('visible');
+      this.updateClearPinButton();
+    } else {
+      this.sound.playMapClose();
+      modal.classList.remove('visible');
+      this.state.selectedLandmarkId = null;
+      this.state.selectedIslandId = null;
+      document.getElementById('landmarkCard').classList.add('hidden');
+    }
+  }
+
+  toggleJournal(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !this.state.journalOpen;
+    this.state.journalOpen = next;
+    const modal = document.getElementById('journalModal');
+    if (next) {
+      this.sound.playMapOpen();
+      this.renderJournalCards();
+      modal.classList.add('visible');
+    } else {
+      this.sound.playMapClose();
+      modal.classList.remove('visible');
+    }
+  }
+
+  renderJournalCards() {
+    document.getElementById('voyageSummaryBadge').textContent =
+      `🐉 ${this.state.defeatedDragons.length} Dragons • 🏝️ ${this.state.discoveredIslands.length} Islands • 💎 ${this.state.collectedIslandTreasures.length} Loot`;
+
+    const grid = document.getElementById('treasureGrid');
+    grid.innerHTML = '';
+
+    for (const tr of TREASURES) {
+      const found = this.state.collectedTreasures.includes(tr.id);
+      const revealed = this.state.revealedTreasures.includes(tr.id) || this.state.tools.includes('spyglass');
+
+      const card = document.createElement('div');
+      card.className = `treasure-card${found ? ' found' : ''}`;
+      const desc = found
+        ? tr.story
+        : revealed
+        ? `🗺️ Clue: ${tr.clue}`
+        : '❓ Uncharted Mystery — Talk to friends across Narnia or visit Aslan to reveal this treasure’s Red X on your map!';
+
+      card.innerHTML = `
+        <div class="treasure-card-top">
+          <div class="treasure-card-title">
+            <span class="treasure-card-icon">${found || revealed ? tr.icon : '❓'}</span>
+            <span>${found || revealed ? tr.name : 'Hidden Royal Treasure'}</span>
+          </div>
+          <span class="treasure-status">${found ? '✓ Found!' : revealed ? 'On Map' : 'Secret'}</span>
+        </div>
+        <p class="treasure-card-desc">${desc}</p>
+      `;
+
+      if (!found && revealed) {
+        const pinBtn = document.createElement('button');
+        pinBtn.className = 'btn-secondary';
+        pinBtn.textContent = '📍 Pin This Clue on My Map';
+        pinBtn.addEventListener('click', () => {
+          this.state.waypoint = { x: tr.x, y: tr.y, label: tr.name };
+          this.sound.playPinDrop();
+          this.toggleJournal(false);
+          this.showToast('📍', `Pinned: ${tr.name}`, 'Follow the golden compass arrow & check your minimap!');
+          this.saveGame();
+        });
+        card.appendChild(pinBtn);
+      }
+
+      grid.appendChild(card);
+    }
+  }
+
+  selectShipCard() {
+    this.state.selectedIslandId = null;
+    this.state.selectedLandmarkId = '__ship__';
+    document.getElementById('lmIcon').textContent = '⛵';
+    document.getElementById('lmName').textContent = 'The Dawn Treader';
+    document.getElementById('lmDesc').textContent = 'Your royal Narnian sailing ship! Board her to sail infinitely across the Eastern Sea!';
+    document.getElementById('btnFastTravel').textContent = '⛵ Board Ship Now';
+    document.getElementById('btnFastTravel').classList.remove('hidden');
+    document.getElementById('landmarkCard').classList.remove('hidden');
+  }
+
+  handleFullMapClick(e) {
+    const rect = this.fullMapCanvas.getBoundingClientRect();
+    const canvasX = ((e.clientX - rect.left) / rect.width) * this.fullMapCanvas.width;
+    const canvasY = ((e.clientY - rect.top) / rect.height) * this.fullMapCanvas.height;
+
+    const { cx, cy, zoom } = this.state.mapView;
+    const clickX = cx + (canvasX - this.fullMapCanvas.width / 2) / zoom;
+    const clickY = cy + (canvasY - this.fullMapCanvas.height / 2) / zoom;
+    const hitWorldRadius = 26 / zoom;
+
+    if (Math.hypot(clickX - this.state.ship.x, clickY - this.state.ship.y) < hitWorldRadius) {
+      this.sound.playPinDrop();
+      this.selectShipCard();
+      return;
+    }
+
+    for (const lm of LANDMARKS) {
+      if (!this.state.discoveredLandmarks.includes(lm.id)) continue;
+      if (Math.hypot(clickX - lm.x, clickY - lm.y) < hitWorldRadius) {
+        this.state.selectedIslandId = null;
+        this.state.selectedLandmarkId = lm.id;
+        this.sound.playPinDrop();
+        document.getElementById('lmIcon').textContent = lm.icon;
+        document.getElementById('lmName').textContent = lm.name;
+        document.getElementById('lmDesc').textContent = lm.description;
+        document.getElementById('btnFastTravel').textContent = '✨ Fast Travel';
+        document.getElementById('btnFastTravel').classList.remove('hidden');
+        document.getElementById('landmarkCard').classList.remove('hidden');
+        return;
+      }
+    }
+
+    const nearbyIslands = getIslandsInRect(clickX - 500, clickY - 500, clickX + 500, clickY + 500);
+    for (const isl of nearbyIslands) {
+      if (Math.hypot(clickX - isl.cx, clickY - isl.cy) < Math.max(isl.baseRadius, hitWorldRadius)) {
+        const discovered = this.state.discoveredIslands.includes(isl.id);
+        this.sound.playPinDrop();
+        if (discovered) {
+          this.state.selectedLandmarkId = null;
+          this.state.selectedIslandId = isl.id;
+          const foundCount = isl.treasures.filter(t => this.state.collectedIslandTreasures.includes(t.id)).length;
+          const lairTxt = isl.lair
+            ? this.state.defeatedDragons.includes(isl.lair.dragon.id)
+              ? ' • 🐉 Lair Cleared'
+              : ` • 🐉 Lv.${isl.tier} Dragon Lair`
+            : '';
+          document.getElementById('lmIcon').textContent = '🏝️';
+          document.getElementById('lmName').textContent = isl.name;
+          document.getElementById('lmDesc').textContent = `${isl.biome.label} • ${foundCount}/${isl.treasures.length} Loot${lairTxt}`;
+          document.getElementById('btnFastTravel').textContent = '⛵ Sail Here';
+          document.getElementById('btnFastTravel').classList.remove('hidden');
+          document.getElementById('landmarkCard').classList.remove('hidden');
+        } else {
+          this.state.selectedLandmarkId = null;
+          this.state.selectedIslandId = null;
+          document.getElementById('landmarkCard').classList.add('hidden');
+          this.state.waypoint = { x: isl.cx, y: isl.cy, label: 'Uncharted Island' };
+          this.updateClearPinButton();
+          this.saveGame();
+        }
+        return;
+      }
+    }
+
+    this.state.selectedLandmarkId = null;
+    this.state.selectedIslandId = null;
+    document.getElementById('landmarkCard').classList.add('hidden');
+    this.state.waypoint = { x: clickX, y: clickY, label: 'Compass Pin' };
+    this.sound.playPinDrop();
+    this.updateClearPinButton();
+    this.saveGame();
+  }
+
+  updateClearPinButton() {
+    const btn = document.getElementById('btnClearPin');
+    if (this.state.waypoint) btn.classList.remove('hidden');
+    else btn.classList.add('hidden');
+  }
+
+  boardShip() {
+    this.state.inBoat = true;
+    this.state.moveTarget = null;
+    this.state.player.x = this.state.ship.x;
+    this.state.player.y = this.state.ship.y;
+    if (!this.state.tools.includes('shovel')) this.state.tools.push('shovel');
+    this.sound.playBoardShip();
+    this.spawnBurst(this.state.ship.x, this.state.ship.y - 20, '#fde047', 24);
+    this.updateHUD();
+    this.showToast('⛵', 'Aboard the Dawn Treader!', 'Sail east to discover infinite Dragon Islands!');
+    this.saveGame();
+  }
+
+  disembarkShip(landing) {
+    this.state.inBoat = false;
+    this.state.moveTarget = null;
+    this.state.player.x = landing.x;
+    this.state.player.y = landing.y;
+    this.sound.playAnchor();
+    this.spawnBurst(landing.x, landing.y, '#fef08a', 20);
+    if (landing.island) this.discoverIslandIfNew(landing.island);
+    this.updateHUD();
+    this.showToast('⚓', `Landed at ${landing.label}!`, 'Find the 🗝️ Key to unlock the Dragon Lair & dig Red X treasure!');
+    this.saveGame();
+  }
+
+  discoverIslandIfNew(isl) {
+    if (!isl || this.state.discoveredIslands.includes(isl.id)) return;
+    this.state.discoveredIslands.push(isl.id);
+    this.sound.playDiscoverLandmark();
+    this.spawnBurst(isl.cx, isl.cy, '#fde047', 30);
+    this.updateHUD();
+    this.showToast(
+      '🏝️',
+      `New Island Discovered: ${isl.name}!`,
+      `${isl.biome.label} (Danger Lv.${isl.tier}) — Hunt its Key & Dragon Lair!`
+    );
+    this.saveGame();
+  }
+
+  unlockDragonLair(lair) {
+    if (this.state.unlockedLairs.includes(lair.id)) return;
+    const req = lair.keysRequired || 1;
+    if (this.state.keysHeld < req) {
+      this.sound.playWindBump();
+      this.showToast(
+        '🔒',
+        `Needs ${req} Lair Key${req > 1 ? 's' : ''}!`,
+        `You have ${this.state.keysHeld} 🗝️ Key(s). Look for golden 🗝️ Keys on your Map (M)!`
+      );
+      return;
+    }
+
+    this.state.keysHeld -= req;
+    this.state.unlockedLairs.push(lair.id);
+    this.sound.playUnlockLair();
+    this.sound.playDragonRoar();
+    this.spawnBurst(lair.x, lair.y - 16, '#facc15', 36);
+    this.spawnBurst(lair.x, lair.y - 16, '#f97316', 24);
+
+    // Awaken the Dragon Boss!
+    if (!this.state.defeatedDragons.includes(lair.dragon.id)) {
+      const already = this.state.activeDragons.find(d => d.id === lair.dragon.id);
+      if (!already) {
+        const dr = this.spawnDragonInstance(lair.dragon, lair);
+        dr.y = lair.y - 24;
+        this.state.activeDragons.push(dr);
+      }
+    }
+
+    this.updateHUD();
+    this.saveGame();
+    this.showToast(
+      '🐉',
+      `${lair.name} Unlocked!`,
+      `${lair.dragon.name} awakens! Press [F] to Slash (deflect fireballs!) & [1/2/3] for Skills!`
+    );
+  }
+
+  triggerFireflyGuide() {
+    this.sound.init();
+    this.sound.playCompassPulse();
+
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    let target = this.state.waypoint;
+    let label = 'your Compass Pin';
+
+    if (!target && this.state.inBoat) {
+      const nextIsl = findNearestUndiscoveredIsland(px, py, this.state.discoveredIslands);
+      if (nextIsl) { target = { x: nextIsl.cx, y: nextIsl.cy }; label = 'an Uncharted Island!'; }
+    }
+    if (!target && !this.state.inBoat) {
+      // Guide to nearest key if player has 0 keys and there's a locked lair nearby!
+      const curIsl = getIslandAtPoint(px, py, 20);
+      if (curIsl) {
+        if (curIsl.key && !this.state.collectedKeyIds.includes(curIsl.key.id)) {
+          target = { x: curIsl.key.x, y: curIsl.key.y };
+          label = `🗝️ ${curIsl.key.name}`;
+        } else if (curIsl.lair && !this.state.unlockedLairs.includes(curIsl.lair.id)) {
+          target = { x: curIsl.lair.x, y: curIsl.lair.y };
+          label = `🐉 ${curIsl.lair.name}`;
+        } else {
+          const nextTr = curIsl.treasures.find(t => !this.state.collectedIslandTreasures.includes(t.id));
+          if (nextTr) { target = { x: nextTr.x, y: nextTr.y }; label = `Hidden Treasure on ${curIsl.name}`; }
+        }
+      }
+    }
+    if (!target) {
+      const nextKey = MAINLAND_KEYS.find(k => !this.state.collectedKeyIds.includes(k.id));
+      if (nextKey) { target = { x: nextKey.x, y: nextKey.y }; label = `🗝️ ${nextKey.name}`; }
+    }
+    if (!target) {
+      const nextIsl = findNearestUndiscoveredIsland(px, py, this.state.discoveredIslands);
+      if (nextIsl) { target = { x: nextIsl.cx, y: nextIsl.cy }; label = 'a New Dragon Island'; }
+    }
+
+    if (!target) return;
+    if (!this.state.waypoint) this.state.waypoint = { x: target.x, y: target.y, label };
+
+    const angle = Math.atan2(target.y - py, target.x - px);
+    for (let i = 0; i < 20; i++) {
+      const speed = 75 + i * 16;
+      const spread = (Math.random() - 0.5) * 0.22;
+      this.state.particles.push({
+        x: px, y: py - 16,
+        vx: Math.cos(angle + spread) * speed,
+        vy: Math.sin(angle + spread) * speed,
+        size: 3.5 + Math.random() * 2.5,
+        color: i % 2 === 0 ? '#fde047' : '#ffffff',
+        life: 1.1, maxLife: 1.1
+      });
+    }
+    this.showToast('✨', 'Firefly Guide!', `Follow the golden compass arrow toward ${label}`);
+  }
+
+  openDialogue(npc) {
+    if (npc.id === 'aslan') {
+      // Aslan always heals you to full health!
+      this.state.player.hp = this.state.player.maxHp;
+      this.updateHUD();
+    }
+
+    if (npc.islandName) {
+      const nextIsl = findNearestUndiscoveredIsland(npc.x, npc.y, this.state.discoveredIslands);
+      let dirText = 'further east across the Great Eastern Sea';
+      if (nextIsl) {
+        const dx = nextIsl.cx - npc.x;
+        const dy = nextIsl.cy - npc.y;
+        const ns = dy < -260 ? 'North' : dy > 260 ? 'South' : '';
+        const ew = dx > 260 ? 'East' : dx < -260 ? 'West' : '';
+        dirText = `${ns}${ns && ew ? '-' : ''}${ew || 'East'} across the waves`;
+      }
+      this.state.activeDialogue = {
+        npc,
+        lines: [
+          `Ahoy, brave dragon-slayer! Welcome to ${npc.islandName}!`,
+          `Find the hidden 🗝️ Lair Key on this island to unlock the Dragon Lair, battle the dragon with [F], and win big Star Acorn rewards!`,
+          `When you’re ready for tougher dragons, sail ${dirText} — I’ve pinned a brand-new uncharted island on your Sea Chart!`
+        ],
+        index: 0,
+        firstTime: !this.state.talkedNpcs.includes(npc.id),
+        nextIslandHint: nextIsl
+      };
+      this.sound.playTalk();
+      this.renderDialogueBox();
+      return;
+    }
+
+    const alreadyMet = this.state.talkedNpcs.includes(npc.id);
+    let lines = alreadyMet ? npc.linesAfter : npc.linesIntro;
+    if (npc.id === 'aslan' && this.state.collectedTreasures.length >= TREASURES.length) lines = npc.linesVictory;
+    lines = lines.map(l => l.replace('{FOUND}', String(this.state.collectedTreasures.length)));
+
+    this.state.activeDialogue = { npc, lines, index: 0, firstTime: !alreadyMet };
+    this.sound.playTalk();
+    this.renderDialogueBox();
+  }
+
+  renderDialogueBox() {
+    const dlg = this.state.activeDialogue;
+    if (!dlg) return;
+    document.getElementById('dialogueBox').classList.remove('hidden');
+    document.getElementById('dialogueSpeaker').textContent = dlg.npc.name;
+    document.getElementById('dialogueTitle').textContent = dlg.npc.title;
+    document.getElementById('dialogueText').textContent = dlg.lines[dlg.index];
+    document.getElementById('dialogueStep').textContent = `${dlg.index + 1} / ${dlg.lines.length}`;
+    document.getElementById('btnDialogueNext').textContent =
+      dlg.index < dlg.lines.length - 1 ? 'Next ▸ (SPACE)' : 'Got It! ✓ (SPACE)';
+  }
+
+  advanceDialogue() {
+    const dlg = this.state.activeDialogue;
+    if (!dlg) return;
+    if (dlg.index < dlg.lines.length - 1) {
+      dlg.index++;
+      this.sound.playTalk();
+      this.renderDialogueBox();
+    } else {
+      const npc = dlg.npc;
+      const wasFirst = dlg.firstTime;
+      const nextHint = dlg.nextIslandHint;
+      this.closeDialogue();
+
+      if (nextHint) {
+        this.state.waypoint = { x: nextHint.cx, y: nextHint.cy, label: 'Uncharted Island' };
+        this.sound.playPinDrop();
+        if (!this.state.talkedNpcs.includes(npc.id)) this.state.talkedNpcs.push(npc.id);
+        this.saveGame();
+        return;
+      }
+
+      if (wasFirst) {
+        if (!this.state.talkedNpcs.includes(npc.id)) this.state.talkedNpcs.push(npc.id);
+        if (npc.givesTool && !this.state.tools.includes(npc.givesTool)) {
+          this.state.tools.push(npc.givesTool);
+          this.sound.playTreasureFanfare();
+          this.spawnBurst(this.state.player.x, this.state.player.y - 20, '#facc15', 30);
+          const names = {
+            shovel: ['⛏️', "Explorer's Shovel!", 'Walk to any Red X mound and press SPACE to dig!'],
+            lantern: ['🏮', 'Warm Narnian Lantern!', 'Melts frozen chests & lights Crystal Braziers!'],
+            spyglass: ['🔭', 'Golden Spyglass!', 'All hidden Royal Treasures & Friends are now marked on your Map!']
+          };
+          const [icon, title, desc] = names[npc.givesTool];
+          this.showToast(icon, `Received: ${title}`, desc);
+          if (npc.givesTool === 'spyglass') {
+            for (const tr of TREASURES) {
+              if (!this.state.revealedTreasures.includes(tr.id)) this.state.revealedTreasures.push(tr.id);
+            }
+          }
+        }
+        if (npc.revealsTreasure && !this.state.revealedTreasures.includes(npc.revealsTreasure)) {
+          this.state.revealedTreasures.push(npc.revealsTreasure);
+        }
+        this.updateHUD();
+        this.saveGame();
+      }
+    }
+  }
+
+  closeDialogue() {
+    this.state.activeDialogue = null;
+    document.getElementById('dialogueBox').classList.add('hidden');
+  }
+
+  interactWith(item) {
+    if (item.type === 'board_ship') { this.boardShip(); return; }
+    if (item.type === 'land_ship') { this.disembarkShip(item.data); return; }
+    if (item.type === 'lair') { this.unlockDragonLair(item.data); return; }
+    if (item.type === 'npc') { this.openDialogue(item.data); return; }
+
+    if (item.type === 'island_treasure') {
+      const tr = item.data;
+      if (this.state.collectedIslandTreasures.includes(tr.id)) return;
+      if (tr.method === 'dig') this.sound.playDig();
+      this.state.collectedIslandTreasures.push(tr.id);
+      this.state.acornBalance += 2;
+      this.state.player.hp = this.state.player.maxHp;
+      this.sound.playTreasureFanfare();
+      this.spawnBurst(tr.x, tr.y - 10, '#facc15', 38);
+      this.spawnBurst(tr.x, tr.y - 10, '#67e8f9', 18);
+      this.showToast(tr.icon, `Island Treasure: ${tr.name}!`, `${tr.story} (+2 🌰 Acorns & Full Hearts!)`);
+      this.updateHUD();
+      this.saveGame();
+      return;
+    }
+
+    if (item.type === 'chime') {
+      const ch = item.data;
+      if (this.state.collectedTreasures.includes('susan_horn')) return;
+      const expected = this.state.chimeProgress + 1;
+      if (ch.order === expected) {
+        this.state.chimeProgress = ch.order;
+        this.sound.playChime(ch.order - 1);
+        this.spawnBurst(ch.x, ch.y - 20, ch.color, 22);
+        if (this.state.chimeProgress >= 3) {
+          this.sound.playDiscoverLandmark();
+          this.showToast('🔔', 'Chime Melody Complete!', 'Susan’s Ivory Horn chest is unlocked!');
+        } else {
+          this.showToast('🔔', `${ch.name} Rang!`, `Now ring Chime #${expected + 1}!`);
+        }
+      } else if (ch.order <= this.state.chimeProgress) {
+        this.sound.playChime(ch.order - 1);
+      } else {
+        this.state.chimeProgress = 0;
+        this.sound.playWindBump();
+        this.showToast('🔔', 'Try in Order 1 → 2 → 3!', 'Start with Blue Chime #1, then Green #2, then Gold #3!');
+      }
+      this.saveGame();
+      return;
+    }
+
+    if (item.type === 'brazier') {
+      const br = item.data;
+      if (this.state.litBraziers.includes(br.id)) return;
+      if (!this.state.tools.includes('lantern')) {
+        this.sound.playWindBump();
+        this.showToast('❄️', 'Too Frozen to Light!', 'Visit Mr. Beaver at Beaver’s Dam for his Warm Lantern!');
+        return;
+      }
+      this.state.litBraziers.push(br.id);
+      this.sound.playThaw();
+      this.spawnBurst(br.x, br.y - 20, '#fb923c', 26);
+      const count = this.state.litBraziers.length;
+      if (count >= 3) {
+        this.sound.playDiscoverLandmark();
+        this.showToast('🔥', 'All 3 Braziers Lit!', 'The Crown of Cair Paravel is unlocked!');
+      } else {
+        this.showToast('🔥', `Brazier Lit (${count} / 3)!`, `Light ${3 - count} more Crystal Brazier(s)!`);
+      }
+      this.saveGame();
+      return;
+    }
+
+    if (item.type === 'treasure') {
+      const tr = item.data;
+      if (tr.method === 'dig') {
+        if (!this.state.tools.includes('shovel')) {
+          this.sound.playWindBump();
+          this.showToast('⛏️', 'Need a Shovel!', 'Talk to Mr. Tumnus or board the Dawn Treader to get a Shovel!');
+          return;
+        }
+        this.sound.playDig();
+        this.collectTreasure(tr);
+      } else if (tr.method === 'thaw') {
+        if (!this.state.tools.includes('lantern')) {
+          this.sound.playWindBump();
+          this.showToast('❄️', 'Frozen Solid!', 'Talk to Mr. Beaver for his Warm Narnian Lantern!');
+          return;
+        }
+        this.sound.playThaw();
+        this.collectTreasure(tr);
+      } else if (tr.method === 'chimes') {
+        if (this.state.chimeProgress < 3) {
+          this.sound.playWindBump();
+          this.showToast('🔔', 'Sealed by Music!', 'Ring the 3 Forest Chimes in order: 1 → 2 → 3!');
+          return;
+        }
+        this.collectTreasure(tr);
+      } else if (tr.method === 'braziers') {
+        if (this.state.litBraziers.length < 3) {
+          this.sound.playWindBump();
+          this.showToast('❄️', 'Sealed by Frost!', `Light all 3 Crystal Braziers (${this.state.litBraziers.length}/3 lit)!`);
+          return;
+        }
+        this.collectTreasure(tr);
+      }
+    }
+  }
+
+  collectTreasure(tr) {
+    if (this.state.collectedTreasures.includes(tr.id)) return;
+    this.state.collectedTreasures.push(tr.id);
+    if (!this.state.revealedTreasures.includes(tr.id)) this.state.revealedTreasures.push(tr.id);
+    if (this.state.waypoint && Math.hypot(this.state.waypoint.x - tr.x, this.state.waypoint.y - tr.y) < 95) {
+      this.state.waypoint = null;
+    }
+    this.state.acornBalance += 3;
+    this.state.player.hp = this.state.player.maxHp;
+
+    this.sound.playTreasureFanfare();
+    this.spawnBurst(tr.x, tr.y - 10, '#facc15', 42);
+    this.showToast(tr.icon, `Royal Treasure: ${tr.name}!`, `${tr.story} (+3 🌰 Acorns & Full Hearts!)`);
+    this.updateHUD();
+    this.saveGame();
+
+    if (this.state.collectedTreasures.length >= TREASURES.length && !this.state.victoryShown) {
+      this.state.victoryShown = true;
+      this.saveGame();
+      setTimeout(() => this.showVictoryModal(), 1500);
+    }
+  }
+
+  showVictoryModal() {
+    this.sound.playVictory();
+    document.getElementById('victoryStats').innerHTML = `
+      <div class="feature-pill">👑 6 / 6 Royal Treasures</div>
+      <div class="feature-pill">🐉 ${this.state.defeatedDragons.length} Dragons Defeated</div>
+      <div class="feature-pill">🏝️ ${this.state.discoveredIslands.length} Islands Explored</div>
+      <div class="feature-pill">💎 ${this.state.collectedIslandTreasures.length} Sea Treasures</div>
+    `;
+    document.getElementById('victoryModal').classList.add('visible');
+  }
+
+  spawnBurst(x, y, color, count = 18) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 45 + Math.random() * 140;
+      this.state.particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 25,
+        size: 3 + Math.random() * 4,
+        color,
+        life: 0.65 + Math.random() * 0.45,
+        maxLife: 1.1
+      });
+    }
+  }
+
+  showToast(icon, title, desc) {
+    const el = document.getElementById('toastBanner');
+    document.getElementById('toastIcon').textContent = icon;
+    document.getElementById('toastTitle').textContent = title;
+    document.getElementById('toastDesc').textContent = desc;
+    el.classList.remove('hidden');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.add('hidden'), 4800);
+  }
+
+  revealFogAround(state, wx, wy, radius = 300) {
+    const cMin = Math.floor((wx - radius) / FOG_CELL_SIZE);
+    const cMax = Math.floor((wx + radius) / FOG_CELL_SIZE);
+    const rMin = Math.floor((wy - radius) / FOG_CELL_SIZE);
+    const rMax = Math.floor((wy + radius) / FOG_CELL_SIZE);
+    let added = 0;
+    for (let r = rMin; r <= rMax; r++) {
+      for (let c = cMin; c <= cMax; c++) {
+        const cx = (c + 0.5) * FOG_CELL_SIZE;
+        const cy = (r + 0.5) * FOG_CELL_SIZE;
+        if (Math.hypot(cx - wx, cy - wy) <= radius) {
+          const k = `${c},${r}`;
+          if (!state.fogSet.has(k)) { state.fogSet.add(k); added++; }
+        }
+      }
+    }
+    return added;
+  }
+
+  updateHUD() {
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    const reg = getRegionAt(px, py);
+
+    document.getElementById('regionName').textContent = this.state.inBoat ? '⛵ Great Eastern Sea' : reg.name;
+    document.getElementById('regionSub').textContent = this.state.inBoat
+      ? 'Sailing the Dawn Treader — Infinite Dragon Islands!'
+      : reg.subtitle;
+
+    // Hearts bar
+    const full = Math.max(0, this.state.player.hp);
+    const empty = Math.max(0, this.state.player.maxHp - full);
+    document.getElementById('heartsBar').textContent = '❤️'.repeat(full) + '🖤'.repeat(empty);
+
+    document.getElementById('statKeys').textContent = `${this.state.keysHeld}`;
+    document.getElementById('statAcorns').textContent = `${this.state.acornBalance}`;
+    document.getElementById('statDragons').textContent = `${this.state.defeatedDragons.length}`;
+    document.getElementById('statTreasures').textContent = `${this.state.collectedTreasures.length} / ${TREASURES.length}`;
+    document.getElementById('statIslands').textContent = `${this.state.discoveredIslands.length}`;
+
+    // Highlight Skills button & Acorn pill whenever player can afford an upgrade!
+    const canBuyAny = SKILLS.some(sk => {
+      const lvl = this.state.skills[sk.id] || 0;
+      return lvl < sk.maxLevel && this.state.acornBalance >= sk.cost + lvl * 2;
+    });
+    document.getElementById('pillAcorns').classList.toggle('glow-ready', canBuyAny);
+    document.getElementById('btnSkills').classList.toggle('has-upgrade', canBuyAny);
+
+    const setTool = (id, key) => {
+      const el = document.getElementById(id);
+      el.classList.toggle('unlocked', this.state.tools.includes(key));
+      el.classList.toggle('locked', !this.state.tools.includes(key));
+    };
+    setTool('toolShovel', 'shovel');
+    setTool('toolLantern', 'lantern');
+    setTool('toolSpyglass', 'spyglass');
+
+    this.updateSkillBarUI();
+  }
+
+  updateSkillBarUI() {
+    const setSlot = (id, unlocked, cooling, activeBuff = false) => {
+      const el = document.getElementById(id);
+      el.classList.toggle('locked', !unlocked);
+      el.classList.toggle('ready', unlocked && !cooling);
+      el.classList.toggle('cooling', unlocked && cooling);
+      el.classList.toggle('active-buff', activeBuff);
+    };
+    setSlot('btnAttack', true, this.state.cooldowns.slash > 0);
+    setSlot('btnSkillBolt', !!this.state.skills.starlight_bolt, this.state.cooldowns.bolt > 0);
+    setSlot('btnSkillShield', !!this.state.skills.aslan_shield, this.state.cooldowns.shield > 0, this.state.shieldTimer > 0);
+    setSlot('btnSkillSpin', !!this.state.skills.whirlwind_slash, this.state.cooldowns.spin > 0);
+  }
+
+  canStandAt(x, y) {
+    if (isInWater(x, y)) return false;
+    if (x >= 0 && x <= WORLD_WIDTH && y >= 0 && y <= WORLD_HEIGHT) {
+      for (const t of this.props.trees) {
+        if (Math.hypot(x - t.x, y - t.y) < t.radius + 10) return false;
+      }
+      for (const rk of this.props.rocks) {
+        if (Math.hypot(x - rk.x, y - rk.y) < rk.r + 8) return false;
+      }
+    }
+    const isl = getIslandAtPoint(x, y, 6);
+    if (isl) {
+      for (const t of isl.trees) {
+        if (Math.hypot(x - t.x, y - t.y) < t.radius + 10) return false;
+      }
+      for (const rk of isl.rocks) {
+        if (Math.hypot(x - rk.x, y - rk.y) < rk.r + 8) return false;
+      }
+    }
+    return true;
+  }
+
+  update(dt) {
+    this.time += dt;
+
+    // Tick cooldowns & timers
+    for (const k of Object.keys(this.state.cooldowns)) {
+      if (this.state.cooldowns[k] > 0) this.state.cooldowns[k] = Math.max(0, this.state.cooldowns[k] - dt);
+    }
+    if (this.state.shieldTimer > 0) this.state.shieldTimer = Math.max(0, this.state.shieldTimer - dt);
+    if (this.state.invulnTimer > 0) this.state.invulnTimer = Math.max(0, this.state.invulnTimer - dt);
+    if (this.state.dashTimer > 0) this.state.dashTimer = Math.max(0, this.state.dashTimer - dt);
+
+    // Update particles, slashes, wake, floating texts
+    for (let i = this.state.particles.length - 1; i >= 0; i--) {
+      const pt = this.state.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+      if (pt.life <= 0) this.state.particles.splice(i, 1);
+    }
+    for (let i = this.state.slashes.length - 1; i >= 0; i--) {
+      this.state.slashes[i].life -= dt;
+      if (this.state.slashes[i].life <= 0) this.state.slashes.splice(i, 1);
+    }
+    for (let i = this.state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.state.floatingTexts[i];
+      ft.y -= 34 * dt; ft.life -= dt;
+      if (ft.life <= 0) this.state.floatingTexts.splice(i, 1);
+    }
+    for (let i = this.state.shipWake.length - 1; i >= 0; i--) {
+      this.state.shipWake[i].life -= dt;
+      if (this.state.shipWake[i].life <= 0) this.state.shipWake.splice(i, 1);
+    }
+
+    if (!this.started || this.state.mapOpen || this.state.journalOpen || this.state.skillsOpen || this.state.activeDialogue) {
+      this.state.player.moving = false;
+      this.state.ship.moving = false;
+      return;
+    }
+
+    this.updateSkillBarUI();
+
+    const activeX = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const activeY = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+
+    let dx = 0;
+    let dy = 0;
+    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) dx -= 1;
+    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) dx += 1;
+    if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) dy -= 1;
+    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) dy += 1;
+
+    if (dx === 0 && dy === 0 && this.state.moveTarget) {
+      const tx = this.state.moveTarget.x - activeX;
+      const ty = this.state.moveTarget.y - activeY;
+      const dist = Math.hypot(tx, ty);
+      if (dist < (this.state.inBoat ? 22 : 10)) this.state.moveTarget = null;
+      else { dx = tx / dist; dy = ty / dist; }
+    }
+
+    const swiftMult = (this.state.skills.swift_boots ? 1.25 : 1) * (this.state.dashTimer > 0 ? 2.2 : 1);
+    let moved = false;
+
+    if (this.state.inBoat) {
+      const shipSpeed = 365 * swiftMult;
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        dx /= len; dy /= len;
+        const nx = this.state.ship.x + dx * shipSpeed * dt;
+        const ny = this.state.ship.y + dy * shipSpeed * dt;
+        if (canShipFloatAt(nx, ny)) { this.state.ship.x = nx; this.state.ship.y = ny; moved = true; }
+        else if (canShipFloatAt(nx, this.state.ship.y)) { this.state.ship.x = nx; moved = true; }
+        else if (canShipFloatAt(this.state.ship.x, ny)) { this.state.ship.y = ny; moved = true; }
+        else this.state.moveTarget = null;
+
+        this.state.ship.angle = Math.atan2(dy, dx);
+        this.state.ship.moving = moved;
+        this.state.player.x = this.state.ship.x;
+        this.state.player.y = this.state.ship.y;
+
+        if (moved) {
+          this.wakeTimer -= dt;
+          if (this.wakeTimer <= 0) {
+            this.wakeTimer = 0.14;
+            this.state.shipWake.push({
+              x: this.state.ship.x - Math.cos(this.state.ship.angle) * 34,
+              y: this.state.ship.y + 8 - Math.sin(this.state.ship.angle) * 14,
+              life: 0.9, maxLife: 0.9
+            });
+          }
+          this.stepSoundTimer -= dt;
+          if (this.stepSoundTimer <= 0) { this.stepSoundTimer = 0.55; this.sound.playWave(); }
+        }
+      } else {
+        this.state.ship.moving = false;
+      }
+    } else {
+      const walkSpeed = 255 * swiftMult;
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        dx /= len; dy /= len;
+        const nx = this.state.player.x + dx * walkSpeed * dt;
+        const ny = this.state.player.y + dy * walkSpeed * dt;
+        if (this.canStandAt(nx, ny)) { this.state.player.x = nx; this.state.player.y = ny; moved = true; }
+        else if (this.canStandAt(nx, this.state.player.y)) { this.state.player.x = nx; moved = true; }
+        else if (this.canStandAt(this.state.player.x, ny)) { this.state.player.y = ny; moved = true; }
+        else this.state.moveTarget = null;
+
+        this.state.player.moving = moved;
+        this.state.player.facingAngle = Math.atan2(dy, dx);
+
+        if (moved) {
+          this.stepSoundTimer -= dt;
+          if (this.stepSoundTimer <= 0) {
+            this.stepSoundTimer = 0.27;
+            const onBr = isOnBridge(this.state.player.x, this.state.player.y);
+            const reg = getRegionAt(this.state.player.x, this.state.player.y);
+            this.sound.playStep(onBr ? 'bridge' : reg.biome);
+          }
+        }
+      } else {
+        this.state.player.moving = false;
+      }
+    }
+
+    const curX = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const curY = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+
+    if (moved) {
+      const last = this.state.trailHistory[this.state.trailHistory.length - 1];
+      if (!last || Math.hypot(curX - last.x, curY - last.y) > 54) {
+        this.state.trailHistory.push({ x: Math.round(curX), y: Math.round(curY) });
+        if (this.state.trailHistory.length > 260) this.state.trailHistory.shift();
+      }
+      this.revealFogAround(this.state, curX, curY, this.state.inBoat ? 420 : 290);
+    }
+
+    if (this.state.waypoint && Math.hypot(curX - this.state.waypoint.x, curY - this.state.waypoint.y) < (this.state.inBoat ? 120 : 45)) {
+      this.state.waypoint = null;
+      this.sound.playCoin();
+      this.showToast('📍', 'Destination Reached!', 'Explore around you or open your Sea Map (M)!');
+      this.saveGame();
+    }
+
+    const nearIslands = getIslandsInRect(curX - 750, curY - 750, curX + 750, curY + 750);
+    for (const isl of nearIslands) {
+      if (!this.state.discoveredIslands.includes(isl.id) && Math.hypot(curX - isl.cx, curY - isl.cy) < isl.baseRadius + 290) {
+        this.discoverIslandIfNew(isl);
+      }
+      // Ensure unlocked island lair dragon is active if not yet defeated
+      if (isl.lair && this.state.unlockedLairs.includes(isl.lair.id) && !this.state.defeatedDragons.includes(isl.lair.dragon.id)) {
+        if (!this.state.activeDragons.some(d => d.id === isl.lair.dragon.id)) {
+          this.state.activeDragons.push(this.spawnDragonInstance(isl.lair.dragon, isl.lair));
+        }
+      }
+    }
+
+    // Collect Keys, Acorns & Discover Landmarks when on foot
+    if (!this.state.inBoat) {
+      for (const lm of LANDMARKS) {
+        if (this.state.discoveredLandmarks.includes(lm.id)) continue;
+        if (Math.hypot(curX - lm.x, curY - lm.y) < 135) {
+          this.state.discoveredLandmarks.push(lm.id);
+          this.sound.playDiscoverLandmark();
+          this.spawnBurst(lm.x, lm.y - 20, '#fde047', 28);
+          this.showToast(lm.icon, `Landmark Discovered: ${lm.name}!`, 'Stamped on your Map for Fast Travel!');
+          this.saveGame();
+        }
+      }
+
+      // Mainland Keys
+      for (const kObj of MAINLAND_KEYS) {
+        if (this.state.collectedKeyIds.includes(kObj.id)) continue;
+        if (Math.hypot(curX - kObj.x, curY - kObj.y) < 38) {
+          this.state.collectedKeyIds.push(kObj.id);
+          this.state.keysHeld += 1;
+          this.sound.playKeyPickup();
+          this.spawnBurst(kObj.x, kObj.y, kObj.color, 26);
+          this.spawnFloatingText(kObj.x, kObj.y - 24, '+1 🗝️ KEY!', '#fde047');
+          this.showToast('🗝️', `Found: ${kObj.name}!`, `You now carry ${this.state.keysHeld} Key(s) — walk to any 🐉 Dragon Lair to unlock it!`);
+          this.updateHUD();
+          this.saveGame();
+        }
+      }
+
+      // Infinite Island Keys
+      for (const isl of nearIslands) {
+        if (isl.key && !this.state.collectedKeyIds.includes(isl.key.id)) {
+          if (Math.hypot(curX - isl.key.x, curY - isl.key.y) < 38) {
+            this.state.collectedKeyIds.push(isl.key.id);
+            this.state.keysHeld += 1;
+            this.sound.playKeyPickup();
+            this.spawnBurst(isl.key.x, isl.key.y, isl.key.color, 26);
+            this.spawnFloatingText(isl.key.x, isl.key.y - 24, '+1 🗝️ KEY!', '#fde047');
+            this.showToast('🗝️', `Found: ${isl.key.name}!`, `Walk up to the island’s locked 🐉 Dragon Lair and press SPACE to unlock it!`);
+            this.updateHUD();
+            this.saveGame();
+          }
+        }
+      }
+
+      // Mainland & Island Star Acorns
+      const collectAcorn = (ac) => {
+        this.state.collectedAcorns.push(ac.id);
+        this.state.acornBalance += 1;
+        this.sound.playCoin();
+        this.spawnBurst(ac.x, ac.y, '#fbbf24', 16);
+        this.spawnFloatingText(ac.x, ac.y - 20, '+1 🌰', '#fde047');
+        this.updateHUD();
+        this.saveGame();
+      };
+      for (const ac of ACORNS) {
+        if (!this.state.collectedAcorns.includes(ac.id) && Math.hypot(curX - ac.x, curY - ac.y) < 34) collectAcorn(ac);
+      }
+      for (const isl of nearIslands) {
+        for (const ac of isl.acorns) {
+          if (!this.state.collectedAcorns.includes(ac.id) && Math.hypot(curX - ac.x, curY - ac.y) < 34) collectAcorn(ac);
+        }
+      }
+
+      // Frozen Spire whirlwinds
+      if (this.state.litBraziers.length < 3 && !this.state.collectedTreasures.includes('narnia_crown')) {
+        for (const w of this.state.whirlwinds) {
+          w.x = w.cx + Math.cos(this.time * w.speed + w.phase) * w.rx;
+          w.y = w.cy + Math.sin(this.time * w.speed + w.phase) * w.ry;
+          if (Math.hypot(curX - w.x, curY - w.y) < 34) {
+            const pushAngle = Math.atan2(curY - w.y, curX - w.x);
+            const px = curX + Math.cos(pushAngle) * 52;
+            const py = curY + Math.sin(pushAngle) * 52;
+            if (this.canStandAt(px, py)) { this.state.player.x = px; this.state.player.y = py; }
+            this.state.moveTarget = null;
+            this.sound.playWindBump();
+          }
+        }
+      }
+    }
+
+    // ==================== DRAGON AI & PROJECTILE BATTLE UPDATE ====================
+    const fireColors = { fire: '#f97316', frost: '#38bdf8', emerald: '#4ade80', storm: '#c084fc' };
+    for (const dr of this.state.activeDragons) {
+      if (dr.hp <= 0) continue;
+      if (dr.hitFlash > 0) dr.hitFlash = Math.max(0, dr.hitFlash - dt);
+
+      const distToPlayer = Math.hypot(curX - dr.x, curY - dr.y);
+      const distHome = Math.hypot(dr.x - dr.homeX, dr.y - dr.homeY);
+
+      if (distToPlayer < 460 && distHome < 580) {
+        // Engage in dynamic dragon combat!
+        const angleToPlayer = Math.atan2(curY - dr.y, curX - dr.x);
+        dr.angle = angleToPlayer;
+
+        // Swoop toward sweet-spot orbit (155px) while strafing so battles feel lively!
+        const desiredDist = 148;
+        const approach = distToPlayer > desiredDist ? 1 : distToPlayer < 95 ? -0.6 : 0.1;
+        const strafeAngle = angleToPlayer + (Math.PI / 2) * dr.strafeDir;
+        dr.x += (Math.cos(angleToPlayer) * approach + Math.cos(strafeAngle) * 0.65) * dr.speed * dt;
+        dr.y += (Math.sin(angleToPlayer) * approach + Math.sin(strafeAngle) * 0.65) * dr.speed * dt;
+
+        // Contact bump damage if dragon swoops right into explorer
+        if (distToPlayer < 38) {
+          this.damagePlayer(1);
+        }
+
+        // Breathe Fireballs / Frost Bolts!
+        dr.fireCooldown -= dt;
+        if (dr.fireCooldown <= 0) {
+          dr.fireCooldown = dr.fireRate;
+          if (Math.random() < 0.35) dr.strafeDir *= -1;
+          const col = fireColors[dr.element] || '#f97316';
+          const angles = dr.spreadShot ? [angleToPlayer - 0.28, angleToPlayer, angleToPlayer + 0.28] : [angleToPlayer];
+          for (const a of angles) {
+            this.state.projectiles.push({
+              x: dr.x + Math.cos(a) * 28,
+              y: dr.y - 16 + Math.sin(a) * 28,
+              vx: Math.cos(a) * 245,
+              vy: Math.sin(a) * 245,
+              radius: 10,
+              color: col,
+              fromDragon: true,
+              damage: 1,
+              life: 2.3
+            });
+          }
+          this.sound.playNoise(0.08, 0.04, 650);
+        }
+      } else {
+        // Circle peacefully over home territory
+        const patrolAngle = this.time * 0.9 + dr.homeX;
+        const tx = dr.homeX + Math.cos(patrolAngle) * 75;
+        const ty = dr.homeY + Math.sin(patrolAngle) * 50;
+        dr.angle = Math.atan2(ty - dr.y, tx - dr.x);
+        dr.x += (tx - dr.x) * Math.min(1, dt * 2.5);
+        dr.y += (ty - dr.y) * Math.min(1, dt * 2.5);
+      }
+    }
+
+    // Update Projectiles (Dragon fireballs & Player Starlight Bolts)
+    for (let i = this.state.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.state.projectiles[i];
+      pr.life -= dt;
+      if (pr.life <= 0) { this.state.projectiles.splice(i, 1); continue; }
+
+      // Gentle homing for player's Starlight Bolt!
+      if (!pr.fromDragon && pr.homing) {
+        let target = null;
+        let bestD = 380;
+        for (const dr of this.state.activeDragons) {
+          if (dr.hp <= 0) continue;
+          const d = Math.hypot(dr.x - pr.x, dr.y - pr.y);
+          if (d < bestD) { bestD = d; target = dr; }
+        }
+        if (target) {
+          const desired = Math.atan2(target.y - 14 - pr.y, target.x - pr.x);
+          const sp = Math.hypot(pr.vx, pr.vy);
+          pr.vx += (Math.cos(desired) * sp - pr.vx) * Math.min(1, dt * 7);
+          pr.vy += (Math.sin(desired) * sp - pr.vy) * Math.min(1, dt * 7);
+        }
+      }
+
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+
+      if (pr.fromDragon) {
+        if (Math.hypot(pr.x - curX, pr.y - (curY - 14)) < pr.radius + 18) {
+          if (this.state.shieldTimer > 0) {
+            // Aslan's Golden Shield REFLECTS fireballs right back at the dragon!
+            pr.fromDragon = false;
+            pr.vx = -pr.vx * 1.5;
+            pr.vy = -pr.vy * 1.5;
+            pr.color = '#fde047';
+            pr.damage = this.getAttackPower() + 1;
+            pr.life = 1.6;
+            this.sound.playShieldBlock();
+            this.spawnFloatingText(curX, curY - 46, 'REFLECT!', '#fde047');
+          } else {
+            this.damagePlayer(pr.damage);
+            this.state.projectiles.splice(i, 1);
+          }
+        }
+      } else {
+        for (const dr of this.state.activeDragons) {
+          if (dr.hp <= 0) continue;
+          if (Math.hypot(pr.x - dr.x, pr.y - (dr.y - 16)) < pr.radius + 32) {
+            this.damageDragon(dr, pr.damage, pr.vx * 0.05, pr.vy * 0.05);
+            this.state.projectiles.splice(i, 1);
+            break;
+          }
+        }
+      }
+    }
+
+    // ==================== NEARBY INTERACTABLE CHECK ====================
+    let best = null;
+    const boatBtn = document.getElementById('btnBoatAction');
+
+    if (this.state.inBoat) {
+      const landing = findNearestLandingSpot(this.state.ship.x, this.state.ship.y, 138);
+      if (landing) {
+        best = { type: 'land_ship', data: landing, x: this.state.ship.x, y: this.state.ship.y, prompt: `Go Ashore at ${landing.label}! ⚓` };
+        boatBtn.textContent = `⚓ Go Ashore: ${landing.label} (SPACE)`;
+        boatBtn.classList.remove('hidden');
+      } else {
+        boatBtn.classList.add('hidden');
+      }
+    } else {
+      let bestD = 88;
+      const shipDist = Math.hypot(curX - this.state.ship.x, curY - this.state.ship.y);
+      if (shipDist < 135) {
+        best = { type: 'board_ship', data: null, x: this.state.ship.x, y: this.state.ship.y, prompt: 'Sail the Dawn Treader! ⛵' };
+        boatBtn.textContent = '⛵ Sail Dawn Treader (SPACE)';
+        boatBtn.classList.remove('hidden');
+      } else {
+        boatBtn.classList.add('hidden');
+      }
+
+      if (!best) {
+        // Locked Mainland Dragon Lairs
+        for (const lair of MAINLAND_LAIRS) {
+          if (this.state.unlockedLairs.includes(lair.id)) continue;
+          const d = Math.hypot(curX - lair.x, curY - lair.y);
+          if (d < 98) {
+            bestD = d;
+            best = {
+              type: 'lair',
+              data: lair,
+              x: lair.x,
+              y: lair.y,
+              prompt: `Unlock ${lair.name} (${lair.keysRequired} 🗝️)`
+            };
+          }
+        }
+        // Locked Infinite Island Dragon Lairs
+        for (const isl of nearIslands) {
+          if (isl.lair && !this.state.unlockedLairs.includes(isl.lair.id)) {
+            const d = Math.hypot(curX - isl.lair.x, curY - isl.lair.y);
+            if (d < 98 && d < bestD + 20) {
+              bestD = d;
+              best = {
+                type: 'lair',
+                data: isl.lair,
+                x: isl.lair.x,
+                y: isl.lair.y,
+                prompt: `Unlock Dragon Lair (${isl.lair.keysRequired} 🗝️)`
+              };
+            }
+          }
+        }
+        for (const npc of NPCS) {
+          const d = Math.hypot(curX - npc.x, curY - npc.y);
+          if (d < bestD) { bestD = d; best = { type: 'npc', data: npc, x: npc.x, y: npc.y, prompt: `Talk to ${npc.name}` }; }
+        }
+        for (const tr of TREASURES) {
+          if (this.state.collectedTreasures.includes(tr.id)) continue;
+          const d = Math.hypot(curX - tr.x, curY - tr.y);
+          if (d < bestD) {
+            bestD = d;
+            const verb = tr.method === 'dig' ? 'Dig Treasure' : tr.method === 'thaw' ? 'Thaw Ice Chest' : 'Open Royal Chest';
+            best = { type: 'treasure', data: tr, x: tr.x, y: tr.y, prompt: verb };
+          }
+        }
+        for (const ch of CHIMES) {
+          if (this.state.collectedTreasures.includes('susan_horn')) continue;
+          const d = Math.hypot(curX - ch.x, curY - ch.y);
+          if (d < bestD) { bestD = d; best = { type: 'chime', data: ch, x: ch.x, y: ch.y, prompt: `Ring ${ch.name}` }; }
+        }
+        for (const br of BRAZIERS) {
+          if (this.state.litBraziers.includes(br.id)) continue;
+          const d = Math.hypot(curX - br.x, curY - br.y);
+          if (d < bestD) { bestD = d; best = { type: 'brazier', data: br, x: br.x, y: br.y, prompt: 'Light Crystal Brazier' }; }
+        }
+        for (const isl of nearIslands) {
+          for (const tr of isl.treasures) {
+            if (this.state.collectedIslandTreasures.includes(tr.id)) continue;
+            const d = Math.hypot(curX - tr.x, curY - tr.y);
+            if (d < bestD) {
+              bestD = d;
+              best = { type: 'island_treasure', data: tr, x: tr.x, y: tr.y, prompt: tr.method === 'dig' ? 'Dig Island Treasure!' : 'Open Island Chest!' };
+            }
+          }
+          if (isl.npc) {
+            const d = Math.hypot(curX - isl.npc.x, curY - isl.npc.y);
+            if (d < bestD) { bestD = d; best = { type: 'npc', data: isl.npc, x: isl.npc.x, y: isl.npc.y, prompt: `Talk to ${isl.npc.name}` }; }
+          }
+        }
+      }
+    }
+
+    this.state.nearbyInteractable = best;
+
+    // Smooth Unbounded Camera
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    this.state.camera.x += (curX - viewW / 2 - this.state.camera.x) * Math.min(1, dt * 8);
+    this.state.camera.y += (curY - viewH / 2 - this.state.camera.y) * Math.min(1, dt * 8);
+
+    const reg = getRegionAt(curX, curY);
+    const expectedTitle = this.state.inBoat ? '⛵ Great Eastern Sea' : reg.name;
+    if (document.getElementById('regionName').textContent !== expectedTitle) {
+      this.updateHUD();
+    }
+  }
+
+  loop(now) {
+    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+
+    this.update(dt);
+
+    this.worldRenderer.render(this.worldCtx, window.innerWidth, window.innerHeight, this.state, this.time);
+
+    if (this.started && !this.state.mapOpen) {
+      this.mapRenderer.renderMinimap(this.minimapCanvas, this.state, this.time);
+    }
+    if (this.state.mapOpen) {
+      this.mapRenderer.renderFullMap(this.fullMapCanvas, this.state, this.time);
+    }
+
+    requestAnimationFrame((t) => this.loop(t));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new NarniaGame();
+});
