@@ -35,7 +35,10 @@ import {
 import { MapRenderer, FOG_CELL_SIZE } from './mapRenderer.js';
 import { WorldRenderer } from './worldRenderer.js';
 
+// Permanent save key — NEVER rename this across updates! Always migrate/default new fields inside loadGame().
 const SAVE_KEY = 'narnia_dragon_quest_v3';
+const BACKUP_SAVE_KEY = 'narnia_dragon_quest_backup';
+const LEGACY_SAVE_KEYS = ['narnia_voyage_v2', 'narnia_map_adventure_v1'];
 
 class NarniaGame {
   constructor() {
@@ -66,11 +69,73 @@ class NarniaGame {
     this.bindUI();
     this.bindInputs();
 
-    if (localStorage.getItem(SAVE_KEY)) {
-      document.getElementById('btnContinue').classList.remove('hidden');
+    // Auto-migrate any older save from previous versions & show Continue Adventure prominently!
+    const existingSave = this.peekSavedData();
+    if (existingSave) {
+      this.refreshTitleSaveUI(existingSave);
     }
 
+    // Automatically save progress right before closing or refreshing the browser tab!
+    window.addEventListener('beforeunload', () => {
+      if (this.started && !this.state.gameOver) {
+        this.saveGame();
+      }
+    });
+
+    // Periodic gentle auto-save every 12 seconds while playing so progress is never lost
+    setInterval(() => {
+      if (this.started && !this.state.gameOver && !this.state.pinchWarning) {
+        this.saveGame();
+      }
+    }, 12000);
+
     requestAnimationFrame((now) => this.loop(now));
+  }
+
+  // Safely read current save, automatically migrating from legacy v1/v2 or backup if needed!
+  peekSavedData() {
+    try {
+      const candidates = [SAVE_KEY, ...LEGACY_SAVE_KEYS, BACKUP_SAVE_KEY];
+      for (const k of candidates) {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          // Migrate legacy key forward into permanent SAVE_KEY right away!
+          if (k !== SAVE_KEY) {
+            localStorage.setItem(SAVE_KEY, raw);
+          }
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+    return null;
+  }
+
+  refreshTitleSaveUI(savedData) {
+    const btnCont = document.getElementById('btnContinue');
+    const btnNew = document.getElementById('btnStartNew');
+    const summaryEl = document.getElementById('savedSummaryPill');
+    if (savedData) {
+      btnCont.classList.remove('hidden');
+      btnNew.className = 'btn-secondary';
+      btnNew.textContent = '🚪 Start New Game';
+      const tCount =
+        (Array.isArray(savedData.collectedTreasures) ? savedData.collectedTreasures.length : 0) +
+        (Array.isArray(savedData.collectedIslandTreasures) ? savedData.collectedIslandTreasures.length : 0);
+      const dCount = Array.isArray(savedData.defeatedDragons) ? savedData.defeatedDragons.length : 0;
+      const iCount = Array.isArray(savedData.discoveredIslands) ? savedData.discoveredIslands.length : 0;
+      const aCount =
+        typeof savedData.acornBalance === 'number'
+          ? savedData.acornBalance
+          : Array.isArray(savedData.collectedAcorns)
+          ? savedData.collectedAcorns.length
+          : 0;
+      summaryEl.textContent = `💾 Saved Adventure: 🏆 ${tCount} Treasures • 🐉 ${dCount} Dragons • 🏝️ ${iCount} Islands • 🌰 ${aCount} Acorns`;
+      summaryEl.classList.remove('hidden');
+    }
   }
 
   createFreshState() {
@@ -229,48 +294,121 @@ class NarniaGame {
         waypoint: this.state.waypoint,
         victoryShown: this.state.victoryShown
       };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      const serialized = JSON.stringify(data);
+      localStorage.setItem(SAVE_KEY, serialized);
+      // Keep a rolling backup whenever the player has real progress
+      const hasProgress =
+        this.state.collectedTreasures.length > 0 ||
+        this.state.collectedIslandTreasures.length > 0 ||
+        this.state.collectedAcorns.length > 0 ||
+        this.state.discoveredIslands.length > 0 ||
+        this.state.defeatedDragons.length > 0 ||
+        this.state.collectedKeyIds.length > 0;
+      if (hasProgress) {
+        localStorage.setItem(BACKUP_SAVE_KEY, serialized);
+      }
     } catch {
       // Ignore storage quota errors
     }
   }
 
+  applySaveData(data) {
+    this.state = this.createFreshState();
+    if (data.player) Object.assign(this.state.player, data.player);
+    if (data.ship) Object.assign(this.state.ship, data.ship);
+    if (typeof this.state.player.maxHp !== 'number' || this.state.player.maxHp < 5) this.state.player.maxHp = 5;
+    if (typeof this.state.player.hp !== 'number' || this.state.player.hp <= 0) this.state.player.hp = this.state.player.maxHp;
+    if (typeof this.state.ship.maxHull !== 'number' || this.state.ship.maxHull < 3) this.state.ship.maxHull = 3;
+    if (typeof this.state.ship.hull !== 'number' || this.state.ship.hull <= 0) this.state.ship.hull = this.state.ship.maxHull;
+
+    this.state.inBoat = !!data.inBoat;
+    if (data.lastSafeSpot) this.state.lastSafeSpot = data.lastSafeSpot;
+    if (Array.isArray(data.fogKeys)) this.state.fogSet = new Set(data.fogKeys);
+    if (Array.isArray(data.trailHistory)) this.state.trailHistory = data.trailHistory;
+    if (Array.isArray(data.discoveredLandmarks)) {
+      this.state.discoveredLandmarks = Array.from(new Set([...this.state.discoveredLandmarks, ...data.discoveredLandmarks]));
+    }
+    if (Array.isArray(data.discoveredIslands)) this.state.discoveredIslands = data.discoveredIslands;
+    if (Array.isArray(data.talkedNpcs)) this.state.talkedNpcs = data.talkedNpcs;
+    if (Array.isArray(data.tools)) this.state.tools = Array.from(new Set(['map', ...data.tools]));
+    if (Array.isArray(data.revealedTreasures)) this.state.revealedTreasures = data.revealedTreasures;
+    if (Array.isArray(data.collectedTreasures)) this.state.collectedTreasures = data.collectedTreasures;
+    if (Array.isArray(data.collectedIslandTreasures)) this.state.collectedIslandTreasures = data.collectedIslandTreasures;
+    if (Array.isArray(data.collectedAcorns)) this.state.collectedAcorns = data.collectedAcorns;
+    // If migrating from an older v1/v2 save without acornBalance, grant spendable acorns equal to collected acorns!
+    if (typeof data.acornBalance === 'number') {
+      this.state.acornBalance = data.acornBalance;
+    } else if (Array.isArray(data.collectedAcorns)) {
+      this.state.acornBalance = data.collectedAcorns.length;
+    }
+    if (Array.isArray(data.collectedKeyIds)) this.state.collectedKeyIds = data.collectedKeyIds;
+    if (typeof data.keysHeld === 'number') this.state.keysHeld = data.keysHeld;
+    if (Array.isArray(data.unlockedLairs)) this.state.unlockedLairs = data.unlockedLairs;
+    if (Array.isArray(data.defeatedDragons)) this.state.defeatedDragons = data.defeatedDragons;
+    if (data.skills && typeof data.skills === 'object') this.state.skills = data.skills;
+    if (typeof data.chimeProgress === 'number') this.state.chimeProgress = data.chimeProgress;
+    if (Array.isArray(data.litBraziers)) this.state.litBraziers = data.litBraziers;
+    if (data.waypoint) this.state.waypoint = data.waypoint;
+    this.state.victoryShown = !!data.victoryShown;
+    this.state.activeDragons = [];
+    this.syncWorldDragons(this.state);
+  }
+
   loadGame() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return false;
-      const data = JSON.parse(raw);
-      this.state = this.createFreshState();
-      if (data.player) Object.assign(this.state.player, data.player);
-      if (data.ship) Object.assign(this.state.ship, data.ship);
-      this.state.inBoat = !!data.inBoat;
-      if (data.lastSafeSpot) this.state.lastSafeSpot = data.lastSafeSpot;
-      if (Array.isArray(data.fogKeys)) this.state.fogSet = new Set(data.fogKeys);
-      if (Array.isArray(data.trailHistory)) this.state.trailHistory = data.trailHistory;
-      if (Array.isArray(data.discoveredLandmarks)) this.state.discoveredLandmarks = data.discoveredLandmarks;
-      if (Array.isArray(data.discoveredIslands)) this.state.discoveredIslands = data.discoveredIslands;
-      if (Array.isArray(data.talkedNpcs)) this.state.talkedNpcs = data.talkedNpcs;
-      if (Array.isArray(data.tools)) this.state.tools = data.tools;
-      if (Array.isArray(data.revealedTreasures)) this.state.revealedTreasures = data.revealedTreasures;
-      if (Array.isArray(data.collectedTreasures)) this.state.collectedTreasures = data.collectedTreasures;
-      if (Array.isArray(data.collectedIslandTreasures)) this.state.collectedIslandTreasures = data.collectedIslandTreasures;
-      if (Array.isArray(data.collectedAcorns)) this.state.collectedAcorns = data.collectedAcorns;
-      if (typeof data.acornBalance === 'number') this.state.acornBalance = data.acornBalance;
-      if (Array.isArray(data.collectedKeyIds)) this.state.collectedKeyIds = data.collectedKeyIds;
-      if (typeof data.keysHeld === 'number') this.state.keysHeld = data.keysHeld;
-      if (Array.isArray(data.unlockedLairs)) this.state.unlockedLairs = data.unlockedLairs;
-      if (Array.isArray(data.defeatedDragons)) this.state.defeatedDragons = data.defeatedDragons;
-      if (data.skills && typeof data.skills === 'object') this.state.skills = data.skills;
-      if (typeof data.chimeProgress === 'number') this.state.chimeProgress = data.chimeProgress;
-      if (Array.isArray(data.litBraziers)) this.state.litBraziers = data.litBraziers;
-      if (data.waypoint) this.state.waypoint = data.waypoint;
-      this.state.victoryShown = !!data.victoryShown;
-      this.state.activeDragons = [];
-      this.syncWorldDragons(this.state);
+      const data = this.peekSavedData();
+      if (!data) return false;
+      this.applySaveData(data);
       return true;
     } catch {
       return false;
     }
+  }
+
+  exportSaveFile() {
+    this.saveGame();
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return;
+    const blob = new Blob([raw], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'narnia-save.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    this.sound.playSaveChime();
+    this.showToast('⬇️', 'Save File Exported!', 'Saved narnia-save.json — you can import it on any browser or URL!');
+  }
+
+  importSaveFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        if (!parsed || typeof parsed !== 'object' || !parsed.player) {
+          this.showToast('⚠️', 'Invalid Save File', 'Please pick a valid narnia-save.json file.');
+          return;
+        }
+        this.applySaveData(parsed);
+        if (this.state.inBoat) this.respawnAtSafeSpot();
+        this.saveGame();
+        this.sound.init();
+        this.sound.playTreasureFanfare();
+        if (!this.started) this.startAdventure();
+        else {
+          this.toggleJournal(false);
+          this.snapCamera();
+          this.updateHUD();
+        }
+        this.showToast('⬆️', 'Progress Restored!', 'Your saved Narnia adventure has been loaded!');
+      } catch {
+        this.showToast('⚠️', 'Could Not Read Save', 'That file could not be loaded as a Narnia save.');
+      }
+    };
+    reader.readAsText(file);
   }
 
   resizeCanvas() {
@@ -282,6 +420,10 @@ class NarniaGame {
 
   bindUI() {
     document.getElementById('btnStartNew').addEventListener('click', () => {
+      if (this.peekSavedData()) {
+        const ok = window.confirm('Start a brand-new adventure from the Wardrobe? (Your previous save will be replaced.)');
+        if (!ok) return;
+      }
       this.sound.init();
       this.sound.playDiscoverLandmark();
       this.state = this.createFreshState();
@@ -289,6 +431,16 @@ class NarniaGame {
       this.startAdventure();
       this.showToast('⚔️', 'Welcome to Narnia Dragon Quest!', 'Collect 🗝️ Keys to unlock 🐉 Dragon Lairs, slash dragons with [F], and spend 🌰 Acorns in Skills [K]!');
     });
+
+    const fileInput = document.getElementById('saveFileInput');
+    fileInput.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) this.importSaveFile(f);
+      e.target.value = '';
+    });
+    document.getElementById('btnTitleImport').addEventListener('click', () => fileInput.click());
+    document.getElementById('btnImportSave').addEventListener('click', () => fileInput.click());
+    document.getElementById('btnExportSave').addEventListener('click', () => this.exportSaveFile());
 
     document.getElementById('btnContinue').addEventListener('click', () => {
       this.sound.init();
@@ -479,6 +631,7 @@ class NarniaGame {
     document.getElementById('btnDialogueNext').addEventListener('click', () => this.advanceDialogue());
 
     document.getElementById('btnResetGame').addEventListener('click', () => {
+      if (!window.confirm('Reset and start a brand-new adventure? (Your current progress will be cleared.)')) return;
       this.toggleJournal(false);
       this.state = this.createFreshState();
       this.saveGame();

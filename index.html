@@ -22,10 +22,13 @@
         <div class="feature-pill">🌰 Acorns Unlock Skills</div>
         <div class="feature-pill">⛵ Infinite Treasure Islands</div>
       </div>
+      <div id="savedSummaryPill" class="feature-pill hidden" style="margin-bottom: 14px; display: inline-block;"></div>
       <div class="title-actions">
-        <button id="btnContinue" class="btn-primary hidden">Continue Adventure</button>
+        <button id="btnContinue" class="btn-primary hidden">▶️ Continue Adventure</button>
         <button id="btnStartNew" class="btn-primary">Step Through the Wardrobe</button>
+        <button id="btnTitleImport" class="btn-secondary" title="Load a previously exported narnia-save.json file">⬆️ Import Save</button>
       </div>
+      <input type="file" id="saveFileInput" accept=".json,application/json" class="hidden" />
       <p class="title-hint">Move/Sail: <strong>WASD / Arrows / Click</strong> • Sword: <strong>F</strong> • Skills: <strong>1 / 2 / 3 / Shift</strong> • Unlock/Dig/Sail: <strong>SPACE</strong> • Map: <strong>M</strong></p>
     </div>
   </div>
@@ -216,7 +219,9 @@
         </div>
         <div class="modal-header-right">
           <span id="voyageSummaryBadge" class="explored-badge">🐉 0 Dragons • 🏝️ 0 Islands • 💎 0 Loot</span>
-          <button id="btnResetGame" class="btn-secondary">↻ New Game</button>
+          <button id="btnExportSave" class="btn-secondary btn-compact" title="Download your save file as backup">⬇️ Export Save</button>
+          <button id="btnImportSave" class="btn-secondary btn-compact" title="Restore progress from a save file">⬆️ Import Save</button>
+          <button id="btnResetGame" class="btn-secondary btn-compact">↻ New Game</button>
           <button id="btnCloseJournal" class="btn-close">✕ Close (R)</button>
         </div>
       </div>

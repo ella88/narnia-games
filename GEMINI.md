@@ -11,3 +11,4 @@
 ## Architecture Notes
 - Pure static HTML5 + Canvas + CSS + ES Modules (`index.html`, `style.css`, `js/*.js`) so it works directly on GitHub Pages (`https://ella88.github.io/narnia-games/`) and locally via `start_game.sh` / `server.rb` with zero build step or external dependencies.
 - Keep all asset paths relative (no leading `/` root-absolute paths) so the game works cleanly under the `/narnia-games/` GitHub Pages subpath.
+- **Preserve Player Saves Across Every Update**: NEVER rename `SAVE_KEY` (`narnia_dragon_quest_v3`) or break backward compatibility with existing `localStorage` saves. Whenever adding new state fields, always provide safe defaults and forward-migration inside `applySaveData()` / `loadGame()` so the player never loses progress after an update.
