@@ -92,24 +92,56 @@ class NarniaGame {
     requestAnimationFrame((now) => this.loop(now));
   }
 
-  // Safely read current save, automatically migrating from legacy v1/v2 or backup if needed!
+  scoreSaveProgress(s) {
+    if (!s || typeof s !== 'object') return -1;
+    return (
+      (Array.isArray(s.collectedTreasures) ? s.collectedTreasures.length : 0) * 10 +
+      (Array.isArray(s.collectedIslandTreasures) ? s.collectedIslandTreasures.length : 0) * 10 +
+      (Array.isArray(s.defeatedDragons) ? s.defeatedDragons.length : 0) * 8 +
+      (Array.isArray(s.discoveredIslands) ? s.discoveredIslands.length : 0) * 5 +
+      (Array.isArray(s.collectedKeyIds) ? s.collectedKeyIds.length : 0) * 4 +
+      (Array.isArray(s.collectedAcorns) ? s.collectedAcorns.length : 0) +
+      (s.skills ? Object.keys(s.skills).length * 6 : 0)
+    );
+  }
+
+  // Safely read current save, automatically recovering richer legacy v1/v2 or backup saves if v3 is empty!
   peekSavedData() {
     try {
       const candidates = [SAVE_KEY, ...LEGACY_SAVE_KEYS, BACKUP_SAVE_KEY];
+      let best = null;
+      let bestScore = -1;
+      let bestKey = null;
+      let primary = null;
+
       for (const k of candidates) {
         const raw = localStorage.getItem(k);
         if (!raw) continue;
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          // Migrate legacy key forward into permanent SAVE_KEY right away!
-          if (k !== SAVE_KEY) {
-            localStorage.setItem(SAVE_KEY, raw);
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') continue;
+          const sc = this.scoreSaveProgress(parsed);
+          if (k === SAVE_KEY) primary = { parsed, sc };
+          if (sc > bestScore) {
+            best = parsed;
+            bestScore = sc;
+            bestKey = k;
           }
-          return parsed;
+        } catch {
+          // Ignore malformed entry
         }
       }
+
+      // If primary SAVE_KEY exists and has real progress, use it; otherwise recover the richest legacy/backup save!
+      if (primary && primary.sc > 0) return primary.parsed;
+      if (best) {
+        if (bestKey !== SAVE_KEY) {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(best));
+        }
+        return best;
+      }
     } catch {
-      // Ignore parse errors
+      // Ignore storage errors
     }
     return null;
   }
