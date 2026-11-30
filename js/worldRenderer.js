@@ -2341,60 +2341,111 @@ export class WorldRenderer {
 
   drawSeaSerpent(ctx, srp, time) {
     const pal = {
-      fire: { main: '#ea580c', fin: '#facc15' },
-      frost: { main: '#0284c7', fin: '#e0f2fe' },
-      emerald: { main: '#15803d', fin: '#bef264' },
-      storm: { main: '#7e22ce', fin: '#fde047' }
-    }[srp.element] || { main: '#15803d', fin: '#bef264' };
+      fire: { main: '#dc2626', belly: '#fb923c', fin: '#fde047' },
+      frost: { main: '#0284c7', belly: '#7dd3fc', fin: '#e0f2fe' },
+      emerald: { main: '#15803d', belly: '#4ade80', fin: '#bef264' },
+      storm: { main: '#7e22ce', belly: '#c084fc', fin: '#fde047' }
+    }[srp.element] || { main: '#15803d', belly: '#4ade80', fin: '#bef264' };
 
+    const scale = srp.isAlpha ? 1.24 : 1.0;
     ctx.save();
     ctx.translate(srp.x, srp.y);
 
-    // Undulating serpentine coils emerging from waves
-    for (let seg = 3; seg >= 0; seg--) {
-      const sx = -Math.cos(srp.angle) * seg * 20;
-      const sy = -Math.sin(srp.angle) * seg * 12 + Math.sin(time * 7 + seg * 1.3) * 8;
-      const r = 18 - seg * 2.5;
+    // Churning white water splash wake beneath coils!
+    ctx.strokeStyle = 'rgba(224, 248, 255, 0.62)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 42 * scale + Math.sin(time * 8 + srp.homeX) * 5, 16 * scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Telegraph glow before spitting!
+    if (srp.fireCooldown < 0.42) {
+      ctx.strokeStyle = pal.fin;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, -6, 36 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.scale(scale, scale);
+
+    // 6 dramatic undulating scaly body segments emerging from the ocean waves!
+    for (let seg = 5; seg >= 0; seg--) {
+      const wave = Math.sin(time * 7.5 + seg * 1.15 + srp.homeY) * 11;
+      const sx = -Math.cos(srp.angle) * seg * 16 + Math.sin(srp.angle) * wave * 0.45;
+      const sy = -Math.sin(srp.angle) * seg * 11 + wave * 0.75;
+      const r = seg === 0 ? 20 : Math.max(8, 19 - seg * 2.1);
+
       ctx.fillStyle = srp.hitFlash > 0 ? '#ffffff' : pal.main;
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.3;
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // Dorsal crest fin
+
+      // Lighter belly scale highlight
+      ctx.fillStyle = srp.hitFlash > 0 ? '#fef08a' : pal.belly;
+      ctx.beginPath();
+      ctx.arc(sx, sy + r * 0.28, r * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Spiny dorsal crest fin on every segment
       ctx.fillStyle = pal.fin;
       ctx.beginPath();
-      ctx.moveTo(sx - 5, sy - r);
-      ctx.lineTo(sx, sy - r - 11);
-      ctx.lineTo(sx + 6, sy - r);
+      ctx.moveTo(sx - 5, sy - r + 2);
+      ctx.lineTo(sx, sy - r - (seg === 0 ? 15 : 11));
+      ctx.lineTo(sx + 6, sy - r + 2);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Glowing serpent eyes
+    // Fierce horned serpent head & glowing eyes + fangs
+    const hx = Math.cos(srp.angle) * 10;
+    const hy = Math.sin(srp.angle) * 6;
     ctx.fillStyle = '#fef08a';
     ctx.beginPath();
-    ctx.arc(Math.cos(srp.angle) * 8, -4, 3.5, 0, Math.PI * 2);
+    ctx.arc(hx - 4, hy - 6, 3.6, 0, Math.PI * 2);
+    ctx.arc(hx + 5, hy - 6, 3.6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath();
+    ctx.arc(hx - 4, hy - 6, 1.5, 0, Math.PI * 2);
+    ctx.arc(hx + 5, hy - 6, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fangs
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(hx - 4, hy + 4); ctx.lineTo(hx - 2, hy + 11); ctx.lineTo(hx, hy + 4);
+    ctx.moveTo(hx + 3, hy + 4); ctx.lineTo(hx + 5, hy + 11); ctx.lineTo(hx + 7, hy + 4);
+    ctx.fill();
+
+    ctx.restore();
 
     // Name & HP bar
-    const barW = 64;
+    const barW = 72;
+    const barY = -58 * scale;
     ctx.font = 'bold 11.5px Georgia, serif';
     const nw = ctx.measureText(srp.name).width;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
     ctx.beginPath();
-    ctx.roundRect(-nw / 2 - 6, -54, nw + 12, 16, 5);
+    ctx.roundRect(-nw / 2 - 6, barY - 18, nw + 12, 16, 5);
     ctx.fill();
-    ctx.fillStyle = '#fef3c7';
+    ctx.fillStyle = srp.isAlpha ? '#fde047' : '#fef3c7';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(srp.name, 0, -46);
+    ctx.fillText(srp.name, 0, barY - 10);
 
-    ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillRect(-barW / 2 - 1, -35, barW + 2, 8);
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(-barW / 2, -34, barW * Math.max(0, srp.hp / srp.maxHp), 6);
+    ctx.fillStyle = 'rgba(0,0,0,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(-barW / 2 - 1, barY + 1, barW + 2, 9, 4);
+    ctx.fill();
+    ctx.fillStyle = srp.isAlpha ? '#f97316' : '#22c55e';
+    ctx.beginPath();
+    ctx.roundRect(-barW / 2, barY + 2, barW * Math.max(0, srp.hp / srp.maxHp), 7, 3);
+    ctx.fill();
     ctx.restore();
   }
 

@@ -16,7 +16,7 @@ import {
   MAINLAND_LAIRS,
   getShorelineX
 } from './worldData.js';
-import { getIslandsInRect, getIslandRadiusAtAngle, getSeaHazardsInRect } from './infiniteIslands.js';
+import { getIslandsInRect, getIslandRadiusAtAngle, getSeaHazardsInRect, getSeaSerpentsInRect } from './infiniteIslands.js';
 
 export const FOG_CELL_SIZE = 75;
 
@@ -760,21 +760,27 @@ export class MapRenderer {
       }
     }
 
-    // 8. Dawn Treader Ship Icon & Active Sea Serpents!
-    for (const srp of state.activeSerpents || []) {
-      if (srp.hp <= 0) continue;
-      const rx = toX(srp.x);
-      const ry = toY(srp.y);
+    // 8. Ocean-Wide Sea Serpents (live positions for active serpents + sector spawns across the entire sea!)
+    const activeById = new Map((state.activeSerpents || []).map(s => [s.id, s]));
+    const visibleSerpents = getSeaSerpentsInRect(minX, minY, maxX, maxY);
+    for (const def of visibleSerpents) {
+      if ((state.defeatedSerpents || []).includes(def.id)) continue;
+      const live = activeById.get(def.id);
+      const sxPos = live ? live.x : def.homeX;
+      const syPos = live ? live.y : def.homeY;
+      if (live && live.hp <= 0) continue;
+      const rx = toX(sxPos);
+      const ry = toY(syPos);
       if (rx < -20 || rx > W + 20 || ry < -20 || ry > H + 20) continue;
       ctx.save();
-      ctx.fillStyle = '#0f766e';
+      ctx.fillStyle = def.isAlpha ? '#991b1b' : '#0f766e';
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = def.isAlpha ? 2.2 : 1.5;
       ctx.beginPath();
-      ctx.arc(rx, ry, isMini ? 6 : 9, 0, Math.PI * 2);
+      ctx.arc(rx, ry, isMini ? (def.isAlpha ? 7.5 : 5.8) : def.isAlpha ? 10.5 : 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.font = isMini ? '9px sans-serif' : '11px sans-serif';
+      ctx.font = isMini ? '9px sans-serif' : def.isAlpha ? '12px sans-serif' : '10px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🐍', rx, ry + 0.5);

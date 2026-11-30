@@ -31,6 +31,7 @@ import {
   getIslandById,
   findNearestUndiscoveredIsland,
   getSeaHazardsInRect,
+  getSeaSerpentsInRect,
   isPointOnIsland
 } from './infiniteIslands.js';
 import { LEGENDARY_ISLANDS } from './legendaryIslands.js';
@@ -904,19 +905,22 @@ class NarniaGame {
       const worldX = e.clientX - rect.left + this.state.camera.x;
       const worldY = e.clientY - rect.top + this.state.camera.y;
 
-      // Clicking directly on an active dragon swings sword (if close) or fires Starlight Bolt (if unlocked)!
-      for (const dr of this.state.activeDragons) {
-        if (dr.hp <= 0) continue;
-        if (Math.hypot(worldX - dr.x, worldY - (dr.y - 18)) < 68) {
+      // Clicking directly on an active dragon or sea serpent attacks it!
+      for (const foe of [...this.state.activeDragons, ...(this.state.activeSerpents || [])]) {
+        if (foe.hp <= 0) continue;
+        if (Math.hypot(worldX - foe.x, worldY - (foe.y - 14)) < 72) {
           const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
           const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
-          this.state.player.facingAngle = Math.atan2(dr.y - py, dr.x - px);
-          if (Math.hypot(dr.x - px, dr.y - py) < 125) {
+          this.state.player.facingAngle = Math.atan2(foe.y - py, foe.x - px);
+          if (this.state.inBoat) {
+            this.state.ship.angle = Math.atan2(foe.y - py, foe.x - px);
+            this.performSwordSlash();
+          } else if (Math.hypot(foe.x - px, foe.y - py) < 125) {
             this.performSwordSlash();
           } else if (this.state.skills.starlight_bolt) {
-            this.castStarlightBolt(dr);
+            this.castStarlightBolt(foe);
           } else {
-            this.state.moveTarget = { x: dr.x, y: dr.y };
+            this.state.moveTarget = { x: foe.x, y: foe.y };
             this.performSwordSlash();
           }
           return;
@@ -1167,13 +1171,17 @@ class NarniaGame {
 
     if (srp.hp <= 0) {
       if (!this.state.defeatedSerpents.includes(srp.id)) this.state.defeatedSerpents.push(srp.id);
-      const reward = srp.acornReward || 5;
+      const reward = srp.acornReward || 4;
       this.state.acornBalance += reward;
-      this.state.ship.hull = Math.min(this.state.ship.maxHull || 3, (this.state.ship.hull ?? 3) + 1);
+      // Alpha / Guardian serpents repair +1 Hull; regular ocean serpents keep the sea genuinely risky!
+      const hullMsg = srp.isAlpha || srp.id.startsWith('serpent_') ? ' & repaired +1 Ship Hull!' : '!';
+      if (srp.isAlpha || srp.id.startsWith('serpent_')) {
+        this.state.ship.hull = Math.min(this.state.ship.maxHull || 3, (this.state.ship.hull ?? 3) + 1);
+      }
       this.sound.playDragonDefeat();
       this.spawnBurst(srp.x, srp.y, '#facc15', 40);
-      this.spawnFloatingText(srp.x, srp.y - 48, `+${reward} 🌰 +1 ⛵!`, '#fde047');
-      this.showToast('🐍', `Defeated ${srp.name}!`, `Won +${reward} Star Acorns & repaired +1 Ship Hull!`);
+      this.spawnFloatingText(srp.x, srp.y - 48, `+${reward} 🌰!`, '#fde047');
+      this.showToast('🐍', `Defeated ${srp.name}!`, `Won +${reward} Star Acorns${hullMsg}`);
       this.updateHUD();
       this.saveGame();
     }
@@ -1269,6 +1277,12 @@ class NarniaGame {
       if (d <= radius + 34) {
         const a = Math.atan2(dr.y - py, dr.x - px);
         this.damageDragon(dr, dmg, Math.cos(a) * 65, Math.sin(a) * 65);
+      }
+    }
+    for (const srp of this.state.activeSerpents || []) {
+      if (srp.hp <= 0) continue;
+      if (Math.hypot(srp.x - px, srp.y - py) <= radius + 36) {
+        this.damageSerpent(srp, dmg);
       }
     }
 
@@ -2981,50 +2995,94 @@ class NarniaGame {
       }
     }
 
-    // ==================== PATROLLING SEA SERPENT NAVAL AI ====================
-    for (const srp of this.state.activeSerpents || []) {
+    // ==================== OCEAN-WIDE PATROLLING SEA SERPENT AI ====================
+    // Dynamically spawn procedural Sea Serpents in EVERY ocean sector near the player!
+    const sectorSerpents = getSeaSerpentsInRect(curX - 1050, curY - 1050, curX + 1050, curY + 1050);
+    for (const def of sectorSerpents) {
+      if ((this.state.defeatedSerpents || []).includes(def.id)) continue;
+      if (!this.state.activeSerpents.some(s => s.id === def.id)) {
+        this.state.activeSerpents.push({
+          ...def,
+          x: def.homeX,
+          y: def.homeY,
+          hp: def.maxHp,
+          angle: 0,
+          fireCooldown: 1.2 + Math.random() * 0.8,
+          lungeCooldown: 3.4 + Math.random() * 1.6,
+          lungeTimer: 0,
+          hitFlash: 0
+        });
+      }
+    }
+    // Prune far-away inactive serpents so infinite sailing stays silky 60fps
+    for (let i = this.state.activeSerpents.length - 1; i >= 0; i--) {
+      const s = this.state.activeSerpents[i];
+      if (s.hp <= 0 || Math.hypot(s.x - curX, s.y - curY) > 1850) {
+        this.state.activeSerpents.splice(i, 1);
+      }
+    }
+
+    for (const srp of this.state.activeSerpents) {
       if (srp.hp <= 0) continue;
       if (srp.hitFlash > 0) srp.hitFlash = Math.max(0, srp.hitFlash - dt);
       const dist = Math.hypot(curX - srp.x, curY - srp.y);
       const distHome = Math.hypot(srp.x - srp.homeX, srp.y - srp.homeY);
 
-      if (this.state.inBoat && dist < 520 && distHome < 620) {
+      if (this.state.inBoat && dist < 590 && distHome < 860) {
         const aToShip = Math.atan2(curY - srp.y, curX - srp.x);
         srp.angle = aToShip;
-        const approach = dist > 190 ? 1 : dist < 110 ? -0.5 : 0.1;
+
+        // Occasional aggressive Lunge Surge toward the Dawn Treader!
+        let lungeMult = 1;
+        if (srp.lungeTimer > 0) {
+          srp.lungeTimer = Math.max(0, srp.lungeTimer - dt);
+          lungeMult = 1.85;
+        } else if (srp.lungeAttack) {
+          srp.lungeCooldown = (srp.lungeCooldown ?? 3.8) - dt;
+          if (srp.lungeCooldown <= 0) {
+            srp.lungeCooldown = 4.2 + Math.random() * 1.4;
+            srp.lungeTimer = 0.6;
+            this.spawnFloatingText(srp.x, srp.y - 42, '🐍 LUNGE!', '#fca5a5');
+          }
+        }
+
+        const approach = srp.lungeTimer > 0 ? 1.4 : dist > 175 ? 1 : dist < 95 ? -0.45 : 0.15;
         const strafe = aToShip + Math.PI / 2;
-        const nx = srp.x + (Math.cos(aToShip) * approach + Math.cos(strafe) * 0.6) * srp.speed * dt;
-        const ny = srp.y + (Math.sin(aToShip) * approach + Math.sin(strafe) * 0.6) * srp.speed * dt;
+        const nx = srp.x + (Math.cos(aToShip) * approach + Math.cos(strafe) * (srp.lungeTimer > 0 ? 0.15 : 0.65)) * srp.speed * lungeMult * dt;
+        const ny = srp.y + (Math.sin(aToShip) * approach + Math.sin(strafe) * (srp.lungeTimer > 0 ? 0.15 : 0.65)) * srp.speed * lungeMult * dt;
         if (isInWater(nx, ny, this.time)) { srp.x = nx; srp.y = ny; }
 
-        if (dist < 46) {
+        if (dist < 48) {
           this.damageShipHull(1, `${srp.name} rammed the Dawn Treader!`);
         }
 
         srp.fireCooldown -= dt;
         if (srp.fireCooldown <= 0) {
           srp.fireCooldown = srp.fireRate;
-          this.state.projectiles.push({
-            x: srp.x + Math.cos(aToShip) * 26,
-            y: srp.y - 10 + Math.sin(aToShip) * 26,
-            vx: Math.cos(aToShip) * 260,
-            vy: Math.sin(aToShip) * 260,
-            radius: 11,
-            color: fireColors[srp.element] || '#38bdf8',
-            fromDragon: true,
-            hitsShip: true,
-            damage: 1,
-            life: 2.4
-          });
+          const angles = srp.spreadShot ? [aToShip - 0.26, aToShip, aToShip + 0.26] : [aToShip];
+          for (const a of angles) {
+            this.state.projectiles.push({
+              x: srp.x + Math.cos(a) * 26,
+              y: srp.y - 10 + Math.sin(a) * 26,
+              vx: Math.cos(a) * 275,
+              vy: Math.sin(a) * 275,
+              radius: 11,
+              color: fireColors[srp.element] || '#38bdf8',
+              fromDragon: true,
+              hitsShip: true,
+              damage: 1,
+              life: 2.4
+            });
+          }
           this.sound.playNoise(0.08, 0.04, 720);
         }
       } else {
-        const pa = this.time * 0.8 + srp.homeY;
-        const tx = srp.homeX + Math.cos(pa) * 110;
-        const ty = srp.homeY + Math.sin(pa * 0.7) * 90;
+        const pa = this.time * 0.95 + srp.homeY;
+        const tx = srp.homeX + Math.cos(pa) * 125;
+        const ty = srp.homeY + Math.sin(pa * 0.75) * 95;
         srp.angle = Math.atan2(ty - srp.y, tx - srp.x);
-        srp.x += (tx - srp.x) * Math.min(1, dt * 2);
-        srp.y += (ty - srp.y) * Math.min(1, dt * 2);
+        srp.x += (tx - srp.x) * Math.min(1, dt * 2.2);
+        srp.y += (ty - srp.y) * Math.min(1, dt * 2.2);
       }
     }
 

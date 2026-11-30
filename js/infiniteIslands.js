@@ -450,6 +450,110 @@ export function getIslandInSector(sx, sy, time = 0) {
 // ==================== MOVING SMALLER ISLANDS (CRUSHING SKERRIES) & WHIRLPOOLS ====================
 // Every ocean sector spawns a pair of Moving Mini-Islands ("Clashing Isles") in the sea lanes!
 // If the Dawn Treader gets pinched/stuck between two moving smaller islands, SHIPWRECK (Game Over)!
+// Generate 2-3 fierce patrolling Sea Serpents in EVERY ocean sector (infinite oceans full of serpents!)
+const serpentSectorCache = new Map();
+
+export function getSeaSerpentsInSector(sx, sy) {
+  if (isMainlandSector(sx, sy)) return [];
+  const key = `${sx},${sy}`;
+  if (serpentSectorCache.has(key)) return serpentSectorCache.get(key);
+
+  const seed = hashCoords(sx * 43 + 11, sy * 59 + 23);
+  const rand = mulberry32(seed);
+  const list = [];
+
+  const mainIsl = getIslandInSector(sx, sy, 0);
+  const distFromPier = Math.hypot((sx + 0.5) * SECTOR_SIZE - 3415, (sy + 0.5) * SECTOR_SIZE - 1848);
+  const tier = Math.max(1, Math.min(5, Math.floor(distFromPier / 1450) + 1));
+  const count = sx === 3 && sy === 1 ? 3 : 2 + (rand() < 0.65 ? 1 : 0);
+
+  const types = [
+    { element: 'emerald', names: ['Tide-Fang Serpent', 'Reef Viper', 'Sea Hydra', 'Emerald Leviathan'] },
+    { element: 'frost', names: ['Glacier Sea-Wyrm', 'Frost Serpent', 'Rime Leviathan', 'Ice-Crest Coil'] },
+    { element: 'storm', names: ['Tempest Sea-Serpent', 'Bolt-Fin Wyrm', 'Abyssal Serpent', 'Thunder Coil'] },
+    { element: 'fire', names: ['Magma Sea-Serpent', 'Volcanic Wyrm', 'Scalding Drake', 'Ember Leviathan'] }
+  ];
+
+  for (let i = 0; i < count; i++) {
+    let hx = 0;
+    let hy = 0;
+    let placed = false;
+
+    for (let attempt = 0; attempt < 18; attempt++) {
+      // Starter sector (sx=3, sy=1): put 1 right north/south of the moving-island channel so danger starts immediately,
+      // while keeping a clean 260px safe harbor right at Dawn Treader Pier (3415, 1848)!
+      if (sx === 3 && sy === 1 && i === 0 && attempt === 0) {
+        hx = 3820;
+        hy = 1520;
+      } else if (sx === 3 && sy === 1 && i === 1 && attempt === 0) {
+        hx = 3860;
+        hy = 2190;
+      } else {
+        hx = sx * SECTOR_SIZE + 160 + rand() * (SECTOR_SIZE - 320);
+        hy = sy * SECTOR_SIZE + 160 + rand() * (SECTOR_SIZE - 320);
+      }
+
+      if (Math.hypot(hx - 3415, hy - 1848) < 280) continue; // Keep pier boarding spot fair
+      if (mainIsl && Math.hypot(hx - mainIsl.homeX, hy - mainIsl.homeY) < mainIsl.maxRadius + 150) continue;
+      if (LEGENDARY_ISLANDS.some(leg => Math.hypot(hx - leg.cx, hy - leg.cy) < leg.maxRadius + 130)) continue;
+      if (list.some(other => Math.hypot(hx - other.homeX, hy - other.homeY) < 280)) continue;
+      placed = true;
+      break;
+    }
+
+    if (!placed) continue;
+
+    const tp = types[Math.floor(rand() * types.length)];
+    const baseName = tp.names[Math.floor(rand() * tp.names.length)];
+    const isAlpha = tier >= 3 && i === 0;
+
+    list.push({
+      id: `srp_${sx}_${sy}_${i}`,
+      name: isAlpha ? `${baseName} Alpha (Lv.${tier})` : `${baseName} (Lv.${tier})`,
+      element: tp.element,
+      homeX: hx,
+      homeY: hy,
+      maxHp: (isAlpha ? 10 : 7) + tier * 2,
+      speed: 126 + tier * 10,
+      fireRate: Math.max(1.15, 2.05 - tier * 0.16),
+      spreadShot: tier >= 2 || isAlpha,
+      lungeAttack: true,
+      isAlpha,
+      acornReward: (isAlpha ? 5 : 3) + tier
+    });
+  }
+
+  serpentSectorCache.set(key, list);
+  return list;
+}
+
+export function getSeaSerpentsInRect(minX, minY, maxX, maxY) {
+  const pad = 420;
+  const sxMin = Math.floor((minX - pad) / SECTOR_SIZE);
+  const sxMax = Math.floor((maxX + pad) / SECTOR_SIZE);
+  const syMin = Math.floor((minY - pad) / SECTOR_SIZE);
+  const syMax = Math.floor((maxY + pad) / SECTOR_SIZE);
+
+  const res = [];
+  // Include our 5 named guardian serpents near the Legendary Islands
+  for (const sp of SEA_SERPENTS) {
+    if (sp.homeX >= minX - pad && sp.homeX <= maxX + pad && sp.homeY >= minY - pad && sp.homeY <= maxY + pad) {
+      res.push(sp);
+    }
+  }
+  for (let sx = sxMin; sx <= sxMax; sx++) {
+    for (let sy = syMin; sy <= syMax; sy++) {
+      for (const sp of getSeaSerpentsInSector(sx, sy)) {
+        if (sp.homeX >= minX - pad && sp.homeX <= maxX + pad && sp.homeY >= minY - pad && sp.homeY <= maxY + pad) {
+          res.push(sp);
+        }
+      }
+    }
+  }
+  return res;
+}
+
+// Generate 2-3 fierce patrolling Sea Serpents in every ocean sector (already defined above)
 export function getSeaHazardsInSector(sx, sy) {
   if (isMainlandSector(sx, sy)) return { movers: [], whirlpools: [] };
   const key = `${sx},${sy}`;
