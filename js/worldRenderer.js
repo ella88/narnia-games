@@ -64,10 +64,11 @@ export class WorldRenderer {
       this.drawMovingIslet(ctx, m, time);
     }
 
-    // 4. Infinite Procedural Islands in View (live drifting position + treasure barrier rings!)
+    // 4. Infinite Procedural & Legendary Big Magic Islands in View
     const visibleIslands = getIslandsInRect(camX, camY, camX + canvasW, camY + canvasH, time);
     for (const isl of visibleIslands) {
       this.drawIslandTerrain(ctx, isl, time, totalTreasures);
+      if (isl.isLegendary) this.drawLegendaryMagicFloor(ctx, isl, state, time);
       this.drawDecor(ctx, isl.decor, camX, camY, canvasW, canvasH, time);
     }
 
@@ -174,11 +175,31 @@ export class WorldRenderer {
       if (isl.key && !state.collectedKeyIds.includes(isl.key.id) && inView(isl.key.x, isl.key.y)) {
         drawables.push({ y: isl.key.y, draw: () => this.drawLairKey(ctx, isl.key, time) });
       }
+      if (isl.extraKey && !state.collectedKeyIds.includes(isl.extraKey.id) && inView(isl.extraKey.x, isl.extraKey.y)) {
+        drawables.push({ y: isl.extraKey.y, draw: () => this.drawLairKey(ctx, isl.extraKey, time) });
+      }
+      if (isl.sunPillars) {
+        for (const sp of isl.sunPillars) {
+          if (inView(sp.x, sp.y)) drawables.push({ y: sp.y, draw: () => this.drawSunPillar(ctx, sp, state, time) });
+        }
+      }
+      if (isl.beacons) {
+        for (const bc of isl.beacons) {
+          if (inView(bc.x, bc.y)) drawables.push({ y: bc.y, draw: () => this.drawStarlightBeacon(ctx, bc, state, time) });
+        }
+      }
       if (isl.lair && inView(isl.lair.x, isl.lair.y)) {
         drawables.push({ y: isl.lair.y, draw: () => this.drawDragonLair(ctx, isl.lair, state, time) });
       }
       if (isl.npc && inView(isl.npc.x, isl.npc.y)) {
         drawables.push({ y: isl.npc.y, draw: () => this.drawNPC(ctx, isl.npc, state, time) });
+      }
+    }
+
+    // Active Patrolling Sea Serpents!
+    for (const srp of state.activeSerpents || []) {
+      if (srp.hp > 0 && inView(srp.x, srp.y)) {
+        drawables.push({ y: srp.y + 10, draw: () => this.drawSeaSerpent(ctx, srp, time) });
       }
     }
 
@@ -212,8 +233,9 @@ export class WorldRenderer {
       this.drawWaypointGuidance(ctx, state, time);
     }
 
-    // 9. Burst & Magic Particles + Combat Effects (Slashes, Projectiles, Floating Damage Text)
+    // 9. Burst & Magic Particles + Combat Effects (Slashes, Meteors, Projectiles, Floating Damage Text)
     this.drawSlashEffects(ctx, state);
+    this.drawMeteors(ctx, state.meteors || [], time);
     this.drawProjectiles(ctx, state.projectiles, time);
     this.drawParticles(ctx, state.particles);
     this.drawFloatingTexts(ctx, state.floatingTexts);
@@ -224,6 +246,9 @@ export class WorldRenderer {
     }
 
     ctx.restore();
+
+    // 10.5 The Dark Island Living Shadow Mist Overlay (banished as you light the 4 Starlight Beacons!)
+    this.drawDarkIslandMist(ctx, canvasW, canvasH, state, time);
 
     // 11. Screen-space ambient snowfall / fireflies / sea sparkles
     this.drawWeather(ctx, canvasW, canvasH, state, time);
@@ -2108,6 +2133,328 @@ export class WorldRenderer {
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
     }
+    ctx.restore();
+  }
+
+  // ==================== LEGENDARY BIG ISLAND MAGIC RENDERERS ====================
+
+  drawLegendaryMagicFloor(ctx, isl, state, time) {
+    // 1. Goldwater Midas Pool!
+    if (isl.goldPool) {
+      const gp = isl.goldPool;
+      ctx.save();
+      const grad = ctx.createRadialGradient(gp.x, gp.y, 16, gp.x, gp.y, gp.radius);
+      grad.addColorStop(0, '#fef08a');
+      grad.addColorStop(0.55, '#eab308');
+      grad.addColorStop(1, '#a16207');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gp.x, gp.y, gp.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Shimmering gold ripples
+      ctx.strokeStyle = 'rgba(255, 251, 220, 0.6)';
+      ctx.lineWidth = 2.5;
+      for (let r = 28; r < gp.radius - 10; r += 34) {
+        ctx.beginPath();
+        ctx.arc(gp.x, gp.y, r + Math.sin(time * 3 + r) * 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2. Ramandu's Starlight Circle
+    if (isl.magicType === 'celestial') {
+      ctx.save();
+      ctx.translate(isl.cx, isl.cy);
+      ctx.rotate(time * 0.15);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 210, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 145, Math.sin(a) * 145);
+        ctx.lineTo(Math.cos(a) * 210, Math.sin(a) * 210);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3. Arcane Teleport Mirror Portals
+    if (isl.portals) {
+      for (const p of isl.portals) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const glow = ctx.createRadialGradient(0, 0, 5, 0, 0, 44);
+        glow.addColorStop(0, p.color);
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(time * 3.2);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 10 + Math.sin(time * 6) * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 4. Arcane Magic Rune Circles (Magician's Island)
+    if (isl.magicRunes) {
+      for (const r of isl.magicRunes) {
+        const active = (state.activatedRunes || []).includes(r.id);
+        ctx.save();
+        ctx.translate(r.x, r.y);
+        ctx.fillStyle = active ? 'rgba(250, 204, 21, 0.35)' : 'rgba(56, 189, 248, 0.16)';
+        ctx.strokeStyle = active ? '#facc15' : r.color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = active ? '#fef08a' : '#e0f2fe';
+        ctx.font = 'bold 13px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(active ? '★' : r.label, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    // 5. Erupting Volcanic Fire Geysers (Dragon Island & Ramandu's Island)
+    if (isl.geysers) {
+      for (const g of isl.geysers) {
+        const cycle = (time + g.offset) % g.period;
+        const erupting = cycle >= g.period - 0.85;
+        const warning = !erupting && cycle >= g.period - 1.95;
+
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        // Dark volcanic crater
+        ctx.fillStyle = '#3f281c';
+        ctx.strokeStyle = warning || erupting ? '#f97316' : '#78350f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 26, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (warning) {
+          const pct = (cycle - (g.period - 1.95)) / 1.1;
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+          ctx.fillStyle = `rgba(249, 115, 22, ${0.15 + pct * 0.25})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, g.radius * (0.45 + pct * 0.55), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (erupting) {
+          const grad = ctx.createRadialGradient(0, -10, 6, 0, 0, g.radius);
+          grad.addColorStop(0, '#fef08a');
+          grad.addColorStop(0.5, 'rgba(249, 115, 22, 0.85)');
+          grad.addColorStop(1, 'rgba(220, 38, 38, 0.2)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  drawSunPillar(ctx, sp, state, time) {
+    const litTimer = (state.sunPillarTimers && state.sunPillarTimers[sp.id]) || 0;
+    const solved = state.sunPillarsSolved;
+    const active = solved || litTimer > 0;
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    if (active) {
+      const glow = ctx.createRadialGradient(0, -24, 6, 0, -24, 54);
+      glow.addColorStop(0, 'rgba(253, 224, 71, 0.78)');
+      glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -24, 54, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = active ? '#facc15' : '#94a3b8';
+    ctx.strokeStyle = '#57360d';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(-13, -44, 26, 48);
+    ctx.strokeRect(-13, -44, 26, 48);
+    ctx.fillStyle = active ? '#fef08a' : '#cbd5e1';
+    ctx.beginPath();
+    ctx.arc(0, -52, 13 + (active ? Math.sin(time * 8) * 2 : 0), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('☀️', 0, -52);
+    ctx.restore();
+  }
+
+  drawStarlightBeacon(ctx, bc, state, time) {
+    const lit = (state.litDarkBeacons || []).includes(bc.id);
+    ctx.save();
+    ctx.translate(bc.x, bc.y);
+    if (lit) {
+      const glow = ctx.createRadialGradient(0, -30, 8, 0, -30, 95);
+      glow.addColorStop(0, 'rgba(224, 242, 254, 0.85)');
+      glow.addColorStop(1, 'rgba(224, 242, 254, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -30, 95, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(-10, -42, 20, 46);
+    ctx.strokeRect(-10, -42, 20, 46);
+    ctx.fillStyle = lit ? '#fef08a' : '#64748b';
+    ctx.beginPath();
+    ctx.arc(0, -48, 12 + (lit ? Math.sin(time * 7) * 2 : 0), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawSeaSerpent(ctx, srp, time) {
+    const pal = {
+      fire: { main: '#ea580c', fin: '#facc15' },
+      frost: { main: '#0284c7', fin: '#e0f2fe' },
+      emerald: { main: '#15803d', fin: '#bef264' },
+      storm: { main: '#7e22ce', fin: '#fde047' }
+    }[srp.element] || { main: '#15803d', fin: '#bef264' };
+
+    ctx.save();
+    ctx.translate(srp.x, srp.y);
+
+    // Undulating serpentine coils emerging from waves
+    for (let seg = 3; seg >= 0; seg--) {
+      const sx = -Math.cos(srp.angle) * seg * 20;
+      const sy = -Math.sin(srp.angle) * seg * 12 + Math.sin(time * 7 + seg * 1.3) * 8;
+      const r = 18 - seg * 2.5;
+      ctx.fillStyle = srp.hitFlash > 0 ? '#ffffff' : pal.main;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Dorsal crest fin
+      ctx.fillStyle = pal.fin;
+      ctx.beginPath();
+      ctx.moveTo(sx - 5, sy - r);
+      ctx.lineTo(sx, sy - r - 11);
+      ctx.lineTo(sx + 6, sy - r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Glowing serpent eyes
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(Math.cos(srp.angle) * 8, -4, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Name & HP bar
+    const barW = 64;
+    ctx.font = 'bold 11.5px Georgia, serif';
+    const nw = ctx.measureText(srp.name).width;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(-nw / 2 - 6, -54, nw + 12, 16, 5);
+    ctx.fill();
+    ctx.fillStyle = '#fef3c7';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(srp.name, 0, -46);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(-barW / 2 - 1, -35, barW + 2, 8);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-barW / 2, -34, barW * Math.max(0, srp.hp / srp.maxHp), 6);
+    ctx.restore();
+  }
+
+  drawMeteors(ctx, meteors, time) {
+    for (const m of meteors) {
+      const pct = 1 - m.life / m.maxLife;
+      ctx.save();
+      if (pct < 0.55) {
+        // Falling blazing meteor streak + impact target ring
+        const fallY = m.y - (0.55 - pct) * 520;
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.radius * (0.4 + pct), 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(m.x, fallY, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(m.x, fallY, 10, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Expanding fiery shockwave!
+        const ex = (pct - 0.55) / 0.45;
+        ctx.globalAlpha = Math.max(0, 1 - ex);
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.45)';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.radius * (0.6 + ex * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawDarkIslandMist(ctx, canvasW, canvasH, state, time) {
+    const px = state.inBoat ? state.ship.x : state.player.x;
+    const py = state.inBoat ? state.ship.y : state.player.y;
+    const distDark = Math.hypot(px - 6460, py - 780);
+    const litCount = (state.litDarkBeacons || []).length;
+    if (distDark > 580 || litCount >= 4) return;
+
+    const darknessAlpha = Math.max(0, (1 - litCount * 0.22) * (1 - Math.max(0, (distDark - 460) / 120)) * 0.84);
+    if (darknessAlpha <= 0.05) return;
+
+    const screenPx = px - state.camera.x;
+    const screenPy = py - state.camera.y - 14;
+    const lightRadius = 155 + litCount * 45 + Math.sin(time * 4) * 6;
+
+    ctx.save();
+    const grad = ctx.createRadialGradient(screenPx, screenPy, lightRadius * 0.45, screenPx, screenPy, lightRadius * 1.45);
+    grad.addColorStop(0, 'rgba(10, 12, 26, 0)');
+    grad.addColorStop(1, `rgba(10, 12, 26, ${darknessAlpha})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvasW, canvasH);
     ctx.restore();
   }
 

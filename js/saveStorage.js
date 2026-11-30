@@ -70,6 +70,10 @@ export function makeCompactSave(data) {
     sk: data.skills || {},
     cp: data.chimeProgress || 0,
     lb: data.litBraziers || [],
+    ar: data.activatedRunes || [],
+    db: data.litDarkBeacons || [],
+    sp: !!data.sunPillarsSolved,
+    ds: data.defeatedSerpents || [],
     vs: !!data.victoryShown
   };
 }
@@ -99,6 +103,10 @@ export function expandCompactSave(c) {
     skills: c.sk || {},
     chimeProgress: c.cp || 0,
     litBraziers: c.lb || [],
+    activatedRunes: c.ar || [],
+    litDarkBeacons: c.db || [],
+    sunPillarsSolved: !!c.sp,
+    defeatedSerpents: c.ds || [],
     victoryShown: !!c.vs
   };
 }

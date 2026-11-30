@@ -403,8 +403,32 @@ export class MapRenderer {
       ctx.lineWidth = selected ? 3.5 : 1.8;
       ctx.stroke();
 
-      // Show clear Lock Badge on locked bigger islands!
-      if (locked) {
+      // Show clear Lock Badge OR Legendary Big Island Emblem!
+      if (isl.isLegendary) {
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = isMini ? 2 : 3.2;
+        ctx.stroke();
+
+        ctx.font = isMini ? '11px sans-serif' : '18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(locked ? `🔒${isl.requiredTreasures}` : isl.icon, icx, icy - (isMini ? 0 : 4));
+
+        if (!isMini && zoom >= 0.12) {
+          ctx.font = 'bold 11.5px Georgia, serif';
+          const lbl = `${isl.icon} ${isl.name}`;
+          const tw = ctx.measureText(lbl).width;
+          const ly = icy + isl.baseRadius * zoom + 13;
+          ctx.fillStyle = locked ? 'rgba(59, 7, 100, 0.88)' : 'rgba(255, 249, 232, 0.94)';
+          ctx.fillRect(icx - tw / 2 - 5, ly - 8, tw + 10, 16);
+          ctx.fillStyle = locked ? '#fde047' : '#581c87';
+          ctx.fillText(lbl, icx, ly);
+        }
+        if (locked) {
+          ctx.restore();
+          continue;
+        }
+      } else if (locked) {
         ctx.fillStyle = '#581c87';
         ctx.font = isMini ? 'bold 9px sans-serif' : 'bold 12px sans-serif';
         ctx.textAlign = 'center';
@@ -736,7 +760,28 @@ export class MapRenderer {
       }
     }
 
-    // 8. Dawn Treader Ship Icon (always visible on chart so you never lose your boat!)
+    // 8. Dawn Treader Ship Icon & Active Sea Serpents!
+    for (const srp of state.activeSerpents || []) {
+      if (srp.hp <= 0) continue;
+      const rx = toX(srp.x);
+      const ry = toY(srp.y);
+      if (rx < -20 || rx > W + 20 || ry < -20 || ry > H + 20) continue;
+      ctx.save();
+      ctx.fillStyle = '#0f766e';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(rx, ry, isMini ? 6 : 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = isMini ? '9px sans-serif' : '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🐍', rx, ry + 0.5);
+      ctx.restore();
+    }
+
+    // Dawn Treader Ship Icon (always visible on chart so you never lose your boat!)
     {
       const sx = toX(state.ship.x);
       const sy = toY(state.ship.y);

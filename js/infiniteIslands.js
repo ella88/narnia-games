@@ -1,7 +1,19 @@
 // Infinite Procedural Archipelago Generator — Moving Islands, Drifting Skerries,
-// Treasure-Gated Grand Islands, Ocean Whirlpools & Sea Serpents!
+// Treasure-Gated Grand Islands, Legendary Big Magic Narnia Islands, Ocean Whirlpools & Sea Serpents!
+import { LEGENDARY_ISLANDS, hydrateLegendaryIslands, getLegendaryIslandRadiusAtAngle } from './legendaryIslands.js';
+
+hydrateLegendaryIslands();
 
 export const SECTOR_SIZE = 1380;
+
+// Patrolling Narnian Sea Serpents guarding the deep waters around the 5 Legendary Big Islands!
+export const SEA_SERPENTS = [
+  { id: 'serpent_magician', name: 'Arcane Sea Serpent', element: 'storm', homeX: 4460, homeY: 1320, maxHp: 10, speed: 125, fireRate: 2.0, acornReward: 5 },
+  { id: 'serpent_dragon', name: 'Magma Sea Serpent', element: 'fire', homeX: 4520, homeY: 2290, maxHp: 12, speed: 132, fireRate: 1.85, acornReward: 6 },
+  { id: 'serpent_goldwater', name: 'Gilded Leviathan', element: 'emerald', homeX: 5280, homeY: 1620, maxHp: 14, speed: 136, fireRate: 1.75, acornReward: 7 },
+  { id: 'serpent_dark', name: 'Abyssal Shadow Serpent', element: 'storm', homeX: 5840, homeY: 1120, maxHp: 16, speed: 142, fireRate: 1.65, acornReward: 8 },
+  { id: 'serpent_ramandu', name: 'Celestial Sea Wyrm', element: 'frost', homeX: 6420, homeY: 1520, maxHp: 18, speed: 148, fireRate: 1.55, acornReward: 9 }
+];
 
 // Mainland Narnia occupies sectors (sx: 0..2, sy: 0..1)
 export function isMainlandSector(sx, sy) {
@@ -77,6 +89,7 @@ const sectorCache = new Map();
 const hazardCache = new Map();
 
 export function getIslandRadiusAtAngle(island, angle) {
+  if (island.isLegendary) return getLegendaryIslandRadiusAtAngle(island, angle);
   const h = island.harmonics;
   return (
     island.baseRadius +
@@ -181,6 +194,14 @@ export function getIslandInSector(sx, sy, time = 0) {
   const homeY = isStarterIsland
     ? 1840
     : sy * SECTOR_SIZE + margin + rand() * Math.max(80, SECTOR_SIZE - margin * 2);
+
+  // Never spawn a procedural island overlapping one of our 5 Legendary Big Magic Islands!
+  for (const leg of LEGENDARY_ISLANDS) {
+    if (Math.hypot(homeX - leg.cx, homeY - leg.cy) < leg.maxRadius + baseRadius + 260) {
+      sectorCache.set(key, null);
+      return null;
+    }
+  }
 
   const biome = isStarterIsland
     ? ISLAND_BIOMES[0]
@@ -445,9 +466,14 @@ export function getSeaHazardsInSector(sx, sy) {
   const pairCx = isStarterChannel ? 3725 : sx * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
   const pairCy = isStarterChannel ? 1845 : sy * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
 
-  // Spawn clashing moving mini-island pairs in EVERY sea sector so moving islands are always in sight!
+  // Avoid spawning moving mini-islands or whirlpools on top of our 5 Legendary Big Islands!
+  const overlapsLegendary = (px, py, pad = 210) =>
+    LEGENDARY_ISLANDS.some(leg => Math.hypot(px - leg.cx, py - leg.cy) < leg.maxRadius + pad);
+
   const mainIsl = getIslandInSector(sx, sy, 0);
-  const clearOfMain = !mainIsl || Math.hypot(pairCx - mainIsl.homeX, pairCy - mainIsl.homeY) > mainIsl.baseRadius + 160;
+  const clearOfMain =
+    (!mainIsl || Math.hypot(pairCx - mainIsl.homeX, pairCy - mainIsl.homeY) > mainIsl.baseRadius + 160) &&
+    !overlapsLegendary(pairCx, pairCy, 230);
 
   if (clearOfMain || isStarterChannel) {
     const axisAngle = isStarterChannel ? Math.PI / 2 : rand() * Math.PI;
@@ -578,6 +604,17 @@ export function getIslandsInRect(minX, minY, maxX, maxY, time = 0) {
       }
     }
   }
+  // Include our 5 Legendary Big Magic Narnia Islands in rect queries!
+  for (const leg of LEGENDARY_ISLANDS) {
+    if (
+      leg.cx + leg.maxRadius >= minX - 200 &&
+      leg.cx - leg.maxRadius <= maxX + 200 &&
+      leg.cy + leg.maxRadius >= minY - 200 &&
+      leg.cy - leg.maxRadius <= maxY + 200
+    ) {
+      list.push(leg);
+    }
+  }
   return list;
 }
 
@@ -602,6 +639,11 @@ export function isPointOnIslandDock(island, x, y, pad = 10) {
 }
 
 export function getIslandAtPoint(x, y, radiusOffset = 0, time = 0) {
+  for (const leg of LEGENDARY_ISLANDS) {
+    if (isPointOnIsland(leg, x, y, radiusOffset) || isPointOnIslandDock(leg, x, y, 6)) {
+      return leg;
+    }
+  }
   const sx = Math.floor(x / SECTOR_SIZE);
   const sy = Math.floor(y / SECTOR_SIZE);
   for (let ox = -1; ox <= 1; ox++) {
@@ -617,6 +659,8 @@ export function getIslandAtPoint(x, y, radiusOffset = 0, time = 0) {
 }
 
 export function getIslandById(id, time = 0) {
+  const leg = LEGENDARY_ISLANDS.find(l => l.id === id);
+  if (leg) return leg;
   const m = /^isl_(-?\d+)_(-?\d+)$/.exec(id);
   if (!m) return null;
   return getIslandInSector(parseInt(m[1], 10), parseInt(m[2], 10), time);

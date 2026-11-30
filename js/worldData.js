@@ -685,7 +685,27 @@ export const SKILLS = [
     cost: 5,
     maxLevel: 1,
     cooldown: 2.4,
-    desc: 'Walk & sail 25% faster, plus press [SHIFT] to dash safely past dragon fireballs!'
+    desc: 'Walk & sail 25% faster, plus press [SHIFT] to dash safely past dragon fireballs & lava geysers!'
+  },
+  {
+    id: 'starfall_meteor',
+    name: 'Starfall Meteor',
+    icon: '☄️',
+    hotkey: '4',
+    cost: 7,
+    maxLevel: 1,
+    cooldown: 7.5,
+    desc: 'Press [4] to call down blazing Narnian star-meteors that deal HUGE damage to dragons & sea serpents!'
+  },
+  {
+    id: 'phoenix_heal',
+    name: 'Phoenix Fire-Flower Heal',
+    icon: '🌺',
+    hotkey: '5',
+    cost: 6,
+    maxLevel: 1,
+    cooldown: 14.0,
+    desc: 'Press [5] to channel Lucy’s fire-flower magic — restores +3 Hearts (and +1 Ship Hull at sea)!'
   }
 ];
 

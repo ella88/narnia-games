@@ -25,6 +25,7 @@ import {
   generateWorldProps
 } from './worldData.js';
 import {
+  SEA_SERPENTS,
   getIslandsInRect,
   getIslandAtPoint,
   getIslandById,
@@ -32,6 +33,7 @@ import {
   getSeaHazardsInRect,
   isPointOnIsland
 } from './infiniteIslands.js';
+import { LEGENDARY_ISLANDS } from './legendaryIslands.js';
 import { MapRenderer, FOG_CELL_SIZE } from './mapRenderer.js';
 import { WorldRenderer } from './worldRenderer.js';
 import {
@@ -206,11 +208,20 @@ class NarniaGame {
       unlockedLairs: [],
       defeatedDragons: [],
       skills: {}, // { skillId: level }
-      cooldowns: { slash: 0, bolt: 0, shield: 0, spin: 0, dash: 0 },
+      cooldowns: { slash: 0, bolt: 0, shield: 0, spin: 0, meteor: 0, heal: 0, dash: 0 },
       shieldTimer: 0,
       invulnTimer: 0,
       dashTimer: 0,
+      portalCooldown: 0,
+      goldSlowTimer: 0,
       activeDragons: [],
+      activeSerpents: [],
+      defeatedSerpents: [],
+      activatedRunes: [],
+      litDarkBeacons: [],
+      sunPillarsSolved: false,
+      sunPillarTimers: {},
+      meteors: [],
       slashes: [],
       projectiles: [],
       floatingTexts: [],
@@ -243,6 +254,8 @@ class NarniaGame {
       hp: def.maxHp,
       angle: 0,
       fireCooldown: 1.2 + Math.random() * 0.8,
+      specialCooldown: 3.5 + Math.random() * 1.5,
+      dashBurstTimer: 0,
       hitFlash: 0,
       strafeDir: Math.random() < 0.5 ? 1 : -1,
       lairRef
@@ -261,6 +274,34 @@ class NarniaGame {
       if (state.unlockedLairs.includes(lair.id) && !state.defeatedDragons.includes(lair.dragon.id) && !existingIds.has(lair.dragon.id)) {
         state.activeDragons.push(this.spawnDragonInstance(lair.dragon, lair));
         existingIds.add(lair.dragon.id);
+      }
+    }
+    // Sync Legendary Island unlocked lair bosses (including Twin Dragons!)
+    for (const leg of LEGENDARY_ISLANDS) {
+      if (leg.lair && state.unlockedLairs.includes(leg.lair.id)) {
+        if (!state.defeatedDragons.includes(leg.lair.dragon.id) && !existingIds.has(leg.lair.dragon.id)) {
+          state.activeDragons.push(this.spawnDragonInstance(leg.lair.dragon, leg.lair));
+          existingIds.add(leg.lair.dragon.id);
+        }
+        if (leg.lair.twinDragon && !state.defeatedDragons.includes(leg.lair.twinDragon.id) && !existingIds.has(leg.lair.twinDragon.id)) {
+          state.activeDragons.push(this.spawnDragonInstance(leg.lair.twinDragon, leg.lair));
+          existingIds.add(leg.lair.twinDragon.id);
+        }
+      }
+    }
+    // Sync Patrolling Sea Serpents!
+    const existingSerpents = new Set((state.activeSerpents || []).map(s => s.id));
+    for (const sp of SEA_SERPENTS) {
+      if (!(state.defeatedSerpents || []).includes(sp.id) && !existingSerpents.has(sp.id)) {
+        state.activeSerpents.push({
+          ...sp,
+          x: sp.homeX,
+          y: sp.homeY,
+          hp: sp.maxHp,
+          angle: 0,
+          fireCooldown: 1.8,
+          hitFlash: 0
+        });
       }
     }
   }
@@ -307,6 +348,10 @@ class NarniaGame {
       skills: this.state.skills,
       chimeProgress: this.state.chimeProgress,
       litBraziers: this.state.litBraziers,
+      activatedRunes: this.state.activatedRunes,
+      litDarkBeacons: this.state.litDarkBeacons,
+      sunPillarsSolved: this.state.sunPillarsSolved,
+      defeatedSerpents: this.state.defeatedSerpents,
       waypoint: this.state.waypoint,
       victoryShown: this.state.victoryShown
     };
@@ -368,9 +413,14 @@ class NarniaGame {
     if (data.skills && typeof data.skills === 'object') this.state.skills = data.skills;
     if (typeof data.chimeProgress === 'number') this.state.chimeProgress = data.chimeProgress;
     if (Array.isArray(data.litBraziers)) this.state.litBraziers = data.litBraziers;
+    if (Array.isArray(data.activatedRunes)) this.state.activatedRunes = data.activatedRunes;
+    if (Array.isArray(data.litDarkBeacons)) this.state.litDarkBeacons = data.litDarkBeacons;
+    this.state.sunPillarsSolved = !!data.sunPillarsSolved;
+    if (Array.isArray(data.defeatedSerpents)) this.state.defeatedSerpents = data.defeatedSerpents;
     if (data.waypoint) this.state.waypoint = data.waypoint;
     this.state.victoryShown = !!data.victoryShown;
     this.state.activeDragons = [];
+    this.state.activeSerpents = [];
     this.syncWorldDragons(this.state);
   }
 
@@ -504,6 +554,8 @@ class NarniaGame {
     document.getElementById('btnSkillBolt').addEventListener('click', () => this.castStarlightBolt());
     document.getElementById('btnSkillShield').addEventListener('click', () => this.castGoldenShield());
     document.getElementById('btnSkillSpin').addEventListener('click', () => this.castWhirlwindSlash());
+    document.getElementById('btnSkillMeteor').addEventListener('click', () => this.castStarfallMeteor());
+    document.getElementById('btnSkillHeal').addEventListener('click', () => this.castPhoenixHeal());
 
     document.getElementById('btnBoatAction').addEventListener('click', () => {
       if (this.state.nearbyInteractable && (this.state.nearbyInteractable.type === 'board_ship' || this.state.nearbyInteractable.type === 'land_ship')) {
@@ -796,6 +848,14 @@ class NarniaGame {
         if (!this.state.activeDialogue) this.castWhirlwindSlash();
         return;
       }
+      if (code === 'Digit4') {
+        if (!this.state.activeDialogue) this.castStarfallMeteor();
+        return;
+      }
+      if (code === 'Digit5') {
+        if (!this.state.activeDialogue) this.castPhoenixHeal();
+        return;
+      }
       if (code === 'ShiftLeft' || code === 'ShiftRight') {
         if (!this.state.activeDialogue) this.performDash();
         return;
@@ -908,13 +968,46 @@ class NarniaGame {
   performSwordSlash() {
     if (this.state.cooldowns.slash > 0) return;
     this.state.cooldowns.slash = 0.32;
-    this.sound.playSwordSwing();
 
     const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
     const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    const dmg = this.getAttackPower();
+
+    // When aboard the Dawn Treader, [F] fires a blazing 3-bolt Starlight Cannon Broadside at Sea Serpents & Dragons!
+    if (this.state.inBoat) {
+      this.sound.playSkillCast();
+      let aimAngle = this.state.ship.angle;
+      let bestTarget = null;
+      let bestD = 560;
+      for (const foe of [...this.state.activeSerpents, ...this.state.activeDragons]) {
+        if (foe.hp <= 0) continue;
+        const d = Math.hypot(foe.x - px, foe.y - py);
+        if (d < bestD) { bestD = d; bestTarget = foe; }
+      }
+      if (bestTarget) aimAngle = Math.atan2(bestTarget.y - py, bestTarget.x - px);
+      for (const spread of [-0.14, 0, 0.14]) {
+        const a = aimAngle + spread;
+        this.state.projectiles.push({
+          x: px + Math.cos(a) * 32,
+          y: py - 14 + Math.sin(a) * 32,
+          vx: Math.cos(a) * 460,
+          vy: Math.sin(a) * 460,
+          radius: 10,
+          color: '#fde047',
+          fromDragon: false,
+          homing: false,
+          damage: dmg,
+          life: 1.5
+        });
+      }
+      this.spawnBurst(px + Math.cos(aimAngle) * 32, py - 14, '#fde047', 12);
+      return;
+    }
+
+    this.sound.playSwordSwing();
 
     // Auto-face nearest close dragon so combat feels responsive for an 8-year-old!
-    let angle = this.state.inBoat ? this.state.ship.angle : this.state.player.facingAngle;
+    let angle = this.state.player.facingAngle;
     let nearest = null;
     let bestD = 140;
     for (const dr of this.state.activeDragons) {
@@ -930,8 +1023,7 @@ class NarniaGame {
       this.state.player.facingAngle = angle;
     }
 
-    const radius = 84;
-    const dmg = this.getAttackPower();
+    const radius = 86;
     this.state.slashes.push({
       x: px,
       y: py,
@@ -956,6 +1048,16 @@ class NarniaGame {
       }
     }
 
+    // Strike Goldwater Sun Pillars with Sword!
+    const goldIsl = LEGENDARY_ISLANDS.find(i => i.id === 'leg_goldwater');
+    if (goldIsl && goldIsl.sunPillars && !this.state.sunPillarsSolved) {
+      for (const sp of goldIsl.sunPillars) {
+        if (Math.hypot(sp.x - px, sp.y - py) <= radius + 28) {
+          this.strikeSunPillar(sp);
+        }
+      }
+    }
+
     // Sword Deflection! Slash an incoming dragon fireball to send it flying right back!
     for (const pr of this.state.projectiles) {
       if (!pr.fromDragon) continue;
@@ -971,6 +1073,109 @@ class NarniaGame {
         this.spawnFloatingText(pr.x, pr.y - 16, 'DEFLECT!', '#fde047');
         this.spawnBurst(pr.x, pr.y, '#fde047', 10);
       }
+    }
+  }
+
+  strikeSunPillar(sp) {
+    if (this.state.sunPillarsSolved) return;
+    this.state.sunPillarTimers[sp.id] = 12.0;
+    this.sound.playChime(2);
+    this.spawnBurst(sp.x, sp.y - 34, '#fde047', 20);
+    this.spawnFloatingText(sp.x, sp.y - 60, '☀️ LIT!', '#fde047');
+
+    const goldIsl = LEGENDARY_ISLANDS.find(i => i.id === 'leg_goldwater');
+    if (goldIsl && goldIsl.sunPillars.every(p => (this.state.sunPillarTimers[p.id] || 0) > 0)) {
+      this.state.sunPillarsSolved = true;
+      this.sound.playDiscoverLandmark();
+      this.showToast('☀️', 'All 3 Sun Pillars Ignited!', 'The Chalice of Goldwater chest north of the pool is now UNLOCKED!');
+      this.saveGame();
+    }
+  }
+
+  castStarfallMeteor() {
+    if (!this.state.skills.starfall_meteor) {
+      this.showToast('☄️', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 7 Star Acorns to unlock Starfall Meteor!');
+      return;
+    }
+    if (this.state.cooldowns.meteor > 0) return;
+    this.state.cooldowns.meteor = 7.5;
+    this.sound.playSkillCast();
+
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+
+    // Pick up to 3 nearby dragons/serpents, or drop 3 meteors in a ring around player!
+    const foes = [...this.state.activeDragons, ...this.state.activeSerpents]
+      .filter(f => f.hp > 0 && Math.hypot(f.x - px, f.y - py) < 520)
+      .sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py));
+
+    for (let i = 0; i < 3; i++) {
+      let mx, my;
+      if (foes[i]) {
+        mx = foes[i].x;
+        my = foes[i].y;
+      } else if (foes[0]) {
+        const a = (i * Math.PI * 2) / 3;
+        mx = foes[0].x + Math.cos(a) * 65;
+        my = foes[0].y + Math.sin(a) * 65;
+      } else {
+        const a = (i * Math.PI * 2) / 3 + this.state.player.facingAngle;
+        mx = px + Math.cos(a) * 140;
+        my = py + Math.sin(a) * 140;
+      }
+      this.state.meteors.push({
+        x: mx,
+        y: my,
+        radius: 92,
+        damage: this.getAttackPower() + 4,
+        hitDone: false,
+        life: 0.72,
+        maxLife: 0.72
+      });
+    }
+    this.spawnFloatingText(px, py - 48, '☄️ STARFALL!', '#fb923c');
+  }
+
+  castPhoenixHeal() {
+    if (!this.state.skills.phoenix_heal) {
+      this.showToast('🌺', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 6 Star Acorns to unlock Phoenix Fire-Flower Heal!');
+      return;
+    }
+    if (this.state.cooldowns.heal > 0) return;
+    this.state.cooldowns.heal = 14.0;
+    this.sound.playHealChime();
+
+    this.state.player.hp = Math.min(this.state.player.maxHp, this.state.player.hp + 3);
+    if (this.state.inBoat) {
+      this.state.ship.hull = Math.min(this.state.ship.maxHull || 3, (this.state.ship.hull ?? 3) + 1);
+    }
+    const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
+    const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
+    this.spawnBurst(px, py - 16, '#fb7185', 28);
+    this.spawnBurst(px, py - 16, '#fde047', 20);
+    this.spawnFloatingText(px, py - 48, this.state.inBoat ? '+3 ❤️ +1 ⛵' : '+3 ❤️ HEAL!', '#fda4af');
+    this.updateHUD();
+  }
+
+  damageSerpent(srp, amount) {
+    if (srp.hp <= 0) return;
+    srp.hp = Math.max(0, srp.hp - amount);
+    srp.hitFlash = 0.18;
+    this.sound.playDragonHit();
+    this.spawnBurst(srp.x, srp.y, '#67e8f9', 16);
+    this.spawnFloatingText(srp.x, srp.y - 36, `-${amount}!`, '#fde047');
+
+    if (srp.hp <= 0) {
+      if (!this.state.defeatedSerpents.includes(srp.id)) this.state.defeatedSerpents.push(srp.id);
+      const reward = srp.acornReward || 5;
+      this.state.acornBalance += reward;
+      this.state.ship.hull = Math.min(this.state.ship.maxHull || 3, (this.state.ship.hull ?? 3) + 1);
+      this.sound.playDragonDefeat();
+      this.spawnBurst(srp.x, srp.y, '#facc15', 40);
+      this.spawnFloatingText(srp.x, srp.y - 48, `+${reward} 🌰 +1 ⛵!`, '#fde047');
+      this.showToast('🐍', `Defeated ${srp.name}!`, `Won +${reward} Star Acorns & repaired +1 Ship Hull!`);
+      this.updateHUD();
+      this.saveGame();
     }
   }
 
@@ -1136,13 +1341,19 @@ class NarniaGame {
     const now = this.getTotalTreasures();
     if (prevTotal < 2 && now >= 2) {
       this.sound.playUnlockLair();
-      this.showToast('✨', 'Medium Islands Unlocked!', 'You found 2 Treasures! Purple sea barriers around Medium Islands are broken!');
-    } else if (prevTotal < 5 && now >= 5) {
+      this.showToast('🔮', "Magician's Island & Medium Isles Unlocked!", '2 Treasures hunted! Sail NE to Coriakin’s Magician’s Island!');
+    } else if (prevTotal < 3 && now >= 3) {
       this.sound.playUnlockLair();
-      this.showToast('✨', 'Grand Fortress Isles Unlocked!', '5 Treasures hunted! Massive Grand Fortress Islands are now open to sail!');
-    } else if (prevTotal < 9 && now >= 9) {
+      this.showToast('🔥', 'Dragon Island Unlocked!', '3 Treasures hunted! Sail SE to battle the Twin Dragons & Fire Geysers!');
+    } else if (prevTotal < 4 && now >= 4) {
       this.sound.playUnlockLair();
-      this.showToast('✨', 'Mythic Titan Isles Unlocked!', '9 Treasures hunted! The biggest Mythic Dragon Islands in the Eastern Sea are open!');
+      this.showToast('🌊', 'Goldwater Island Unlocked!', '4 Treasures hunted! Solve the 3 Sun Pillars & beware the Midas Pool!');
+    } else if (prevTotal < 6 && now >= 6) {
+      this.sound.playUnlockLair();
+      this.showToast('🌑', 'The Dark Island Unlocked!', '6 Treasures hunted! Light all 4 Starlight Beacons to banish living shadows!');
+    } else if (prevTotal < 8 && now >= 8) {
+      this.sound.playUnlockLair();
+      this.showToast('⭐', "Ramandu's Island Unlocked!", '8 Treasures hunted! Face Aurelius, the Celestial Dragon King at the Utter East!');
     }
   }
 
@@ -1633,13 +1844,21 @@ class NarniaGame {
     this.spawnBurst(lair.x, lair.y - 16, '#facc15', 36);
     this.spawnBurst(lair.x, lair.y - 16, '#f97316', 24);
 
-    // Awaken the Dragon Boss!
+    // Awaken the Dragon Boss (and Twin Dragon on Dragon Island!)
     if (!this.state.defeatedDragons.includes(lair.dragon.id)) {
       const already = this.state.activeDragons.find(d => d.id === lair.dragon.id);
       if (!already) {
         const dr = this.spawnDragonInstance(lair.dragon, lair);
         dr.y = lair.y - 24;
         this.state.activeDragons.push(dr);
+      }
+    }
+    if (lair.twinDragon && !this.state.defeatedDragons.includes(lair.twinDragon.id)) {
+      const alreadyTwin = this.state.activeDragons.find(d => d.id === lair.twinDragon.id);
+      if (!alreadyTwin) {
+        const twin = this.spawnDragonInstance(lair.twinDragon, lair);
+        twin.y = lair.y + 24;
+        this.state.activeDragons.push(twin);
       }
     }
 
@@ -1710,10 +1929,25 @@ class NarniaGame {
   }
 
   openDialogue(npc) {
-    if (npc.id === 'aslan') {
-      // Aslan always heals you to full health!
+    if (npc.id === 'aslan' || npc.id === 'npc_ramandu') {
+      // Aslan & Ramandu always heal you to full health!
       this.state.player.hp = this.state.player.maxHp;
       this.updateHUD();
+    }
+
+    if (npc.legendaryHint) {
+      this.state.activeDialogue = {
+        npc,
+        lines: [
+          `Hail, brave explorer! Welcome to this legendary isle of Narnia!`,
+          npc.legendaryHint
+        ],
+        index: 0,
+        firstTime: !this.state.talkedNpcs.includes(npc.id)
+      };
+      this.sound.playTalk();
+      this.renderDialogueBox();
+      return;
     }
 
     if (npc.islandName) {
@@ -1824,9 +2058,58 @@ class NarniaGame {
     if (item.type === 'lair') { this.unlockDragonLair(item.data); return; }
     if (item.type === 'npc') { this.openDialogue(item.data); return; }
 
+    if (item.type === 'magic_rune') {
+      const r = item.data;
+      if (this.state.activatedRunes.includes(r.id)) return;
+      this.state.activatedRunes.push(r.id);
+      this.sound.playPortalWarp();
+      this.spawnBurst(r.x, r.y, '#fde047', 26);
+      const count = this.state.activatedRunes.length;
+      if (count >= 3) {
+        this.sound.playDiscoverLandmark();
+        this.showToast('🔮', 'All 3 Arcane Runes Lit!', 'Coriakin’s Spellbook chest is now UNLOCKED!');
+      } else {
+        this.showToast('🔮', `${r.label} Activated (${count}/3)!`, `Light ${3 - count} more Arcane Rune(s) on Magician’s Island!`);
+      }
+      this.saveGame();
+      return;
+    }
+
+    if (item.type === 'dark_beacon') {
+      const bc = item.data;
+      if (this.state.litDarkBeacons.includes(bc.id)) return;
+      this.state.litDarkBeacons.push(bc.id);
+      this.sound.playThaw();
+      this.spawnBurst(bc.x, bc.y - 36, '#fef08a', 32);
+      const count = this.state.litDarkBeacons.length;
+      if (count >= 4) {
+        this.sound.playDiscoverLandmark();
+        this.showToast('🌟', 'The Shadow Mist Is Banished!', 'All 4 Starlight Beacons glow bright! The Albatross Feather chest is UNLOCKED!');
+      } else {
+        this.showToast('🌟', `Beacon Lit (${count}/4)!`, `The darkness pulls back! Light ${4 - count} more Starlight Beacon(s)!`);
+      }
+      this.saveGame();
+      return;
+    }
+
     if (item.type === 'island_treasure') {
       const tr = item.data;
       if (this.state.collectedIslandTreasures.includes(tr.id)) return;
+      if (tr.requiresRunes && this.state.activatedRunes.length < 3) {
+        this.sound.playBarrierBounce();
+        this.showToast('🔮', 'Sealed by Arcane Magic!', `Activate all 3 Magic Runes on Magician’s Island (${this.state.activatedRunes.length}/3)!`);
+        return;
+      }
+      if (tr.requiresSunPillars && !this.state.sunPillarsSolved) {
+        this.sound.playBarrierBounce();
+        this.showToast('☀️', 'Sealed by Goldwater Magic!', 'Strike all 3 Sun Pillars quickly with your Sword [F] or Bolt [1]!');
+        return;
+      }
+      if (tr.requiresBeacons && this.state.litDarkBeacons.length < 4) {
+        this.sound.playBarrierBounce();
+        this.showToast('🌑', 'Sealed by Shadow Mist!', `Light all 4 Starlight Beacons on The Dark Island (${this.state.litDarkBeacons.length}/4)!`);
+        return;
+      }
       const prevTotal = this.getTotalTreasures();
       if (tr.method === 'dig') this.sound.playDig();
       this.state.collectedIslandTreasures.push(tr.id);
@@ -2069,6 +2352,8 @@ class NarniaGame {
     setSlot('btnSkillBolt', !!this.state.skills.starlight_bolt, this.state.cooldowns.bolt > 0);
     setSlot('btnSkillShield', !!this.state.skills.aslan_shield, this.state.cooldowns.shield > 0, this.state.shieldTimer > 0);
     setSlot('btnSkillSpin', !!this.state.skills.whirlwind_slash, this.state.cooldowns.spin > 0);
+    setSlot('btnSkillMeteor', !!this.state.skills.starfall_meteor, this.state.cooldowns.meteor > 0);
+    setSlot('btnSkillHeal', !!this.state.skills.phoenix_heal, this.state.cooldowns.heal > 0);
   }
 
   canStandAt(x, y) {
@@ -2106,6 +2391,41 @@ class NarniaGame {
     if (this.state.barrierCooldown > 0) this.state.barrierCooldown = Math.max(0, this.state.barrierCooldown - dt);
     if (this.state.pinchWarning > 0) this.state.pinchWarning = Math.max(0, this.state.pinchWarning - dt);
     if (this.state.dashTimer > 0) this.state.dashTimer = Math.max(0, this.state.dashTimer - dt);
+    if (this.state.portalCooldown > 0) this.state.portalCooldown = Math.max(0, this.state.portalCooldown - dt);
+    if (this.state.goldSlowTimer > 0) this.state.goldSlowTimer = Math.max(0, this.state.goldSlowTimer - dt);
+
+    // Tick Goldwater Sun Pillar timers (all 3 must be lit before they fade!)
+    if (!this.state.sunPillarsSolved && this.state.sunPillarTimers) {
+      for (const k of Object.keys(this.state.sunPillarTimers)) {
+        if (this.state.sunPillarTimers[k] > 0) {
+          this.state.sunPillarTimers[k] = Math.max(0, this.state.sunPillarTimers[k] - dt);
+        }
+      }
+    }
+
+    // Update Starfall Meteors & trigger blazing AoE impact!
+    for (let i = this.state.meteors.length - 1; i >= 0; i--) {
+      const m = this.state.meteors[i];
+      m.life -= dt;
+      const pct = 1 - m.life / m.maxLife;
+      if (!m.hitDone && pct >= 0.55) {
+        m.hitDone = true;
+        this.sound.playMeteorStrike();
+        this.spawnBurst(m.x, m.y, '#f97316', 28);
+        this.spawnBurst(m.x, m.y, '#fde047', 16);
+        for (const dr of this.state.activeDragons) {
+          if (dr.hp > 0 && Math.hypot(dr.x - m.x, dr.y - m.y) <= m.radius + 36) {
+            this.damageDragon(dr, m.damage, 0, 0);
+          }
+        }
+        for (const srp of this.state.activeSerpents) {
+          if (srp.hp > 0 && Math.hypot(srp.x - m.x, srp.y - m.y) <= m.radius + 36) {
+            this.damageSerpent(srp, m.damage);
+          }
+        }
+      }
+      if (m.life <= 0) this.state.meteors.splice(i, 1);
+    }
 
     // Update particles, slashes, wake, floating texts
     for (let i = this.state.particles.length - 1; i >= 0; i--) {
@@ -2367,7 +2687,7 @@ class NarniaGame {
         this.state.pinchTimer = Math.max(0, this.state.pinchTimer - dt * 2);
       }
     } else {
-      const walkSpeed = 255 * swiftMult;
+      const walkSpeed = 255 * swiftMult * (this.state.goldSlowTimer > 0 ? 0.45 : 1);
       if (dx !== 0 || dy !== 0) {
         const len = Math.hypot(dx, dy);
         dx /= len; dy /= len;
@@ -2455,18 +2775,61 @@ class NarniaGame {
         }
       }
 
-      // Infinite Island Keys
+      // Infinite & Legendary Island Keys (including 2nd Extra Keys on Dragon Island & Ramandu's Island!)
+      const pickupKey = (kObj) => {
+        this.state.collectedKeyIds.push(kObj.id);
+        this.state.keysHeld += 1;
+        this.sound.playKeyPickup();
+        this.spawnBurst(kObj.x, kObj.y, kObj.color, 26);
+        this.spawnFloatingText(kObj.x, kObj.y - 24, '+1 🗝️ KEY!', '#fde047');
+        this.showToast('🗝️', `Found: ${kObj.name}!`, `You now carry ${this.state.keysHeld} Key(s) — unlock a 🐉 Dragon Lair!`);
+        this.updateHUD();
+        this.saveGame();
+      };
       for (const isl of nearIslands) {
-        if (isl.key && !this.state.collectedKeyIds.includes(isl.key.id)) {
-          if (Math.hypot(curX - isl.key.x, curY - isl.key.y) < 38) {
-            this.state.collectedKeyIds.push(isl.key.id);
-            this.state.keysHeld += 1;
-            this.sound.playKeyPickup();
-            this.spawnBurst(isl.key.x, isl.key.y, isl.key.color, 26);
-            this.spawnFloatingText(isl.key.x, isl.key.y - 24, '+1 🗝️ KEY!', '#fde047');
-            this.showToast('🗝️', `Found: ${isl.key.name}!`, `Walk up to the island’s locked 🐉 Dragon Lair and press SPACE to unlock it!`);
-            this.updateHUD();
-            this.saveGame();
+        if (isl.key && !this.state.collectedKeyIds.includes(isl.key.id) && Math.hypot(curX - isl.key.x, curY - isl.key.y) < 38) {
+          pickupKey(isl.key);
+        }
+        if (isl.extraKey && !this.state.collectedKeyIds.includes(isl.extraKey.id) && Math.hypot(curX - isl.extraKey.x, curY - isl.extraKey.y) < 38) {
+          pickupKey(isl.extraKey);
+        }
+
+        // === LEGENDARY BIG ISLAND LIVE MAGIC HAZARDS & PORTALS ===
+        if (isl.isLegendary) {
+          // 1. Arcane Teleport Mirror Portals (Magician's Island & Ramandu's Island)
+          if (isl.portals && this.state.portalCooldown <= 0) {
+            for (const p of isl.portals) {
+              if (Math.hypot(curX - p.x, curY - p.y) < 28) {
+                this.state.portalCooldown = 1.45;
+                this.state.player.x = p.targetX;
+                this.state.player.y = p.targetY;
+                this.state.moveTarget = null;
+                this.sound.playPortalWarp();
+                this.spawnBurst(p.x, p.y, p.color, 22);
+                this.spawnBurst(p.targetX, p.targetY, '#fde047', 26);
+                this.spawnFloatingText(p.targetX, p.targetY - 38, '✨ WARP!', p.color);
+                break;
+              }
+            }
+          }
+
+          // 2. Erupting Volcanic Fire Geysers (Dragon Island & Ramandu's Island)
+          if (isl.geysers) {
+            for (const g of isl.geysers) {
+              const cycle = (this.time + g.offset) % g.period;
+              const erupting = cycle >= g.period - 0.85;
+              if (erupting && Math.hypot(curX - g.x, curY - g.y) < g.radius - 6) {
+                this.damagePlayer(1);
+              }
+            }
+          }
+
+          // 3. Goldwater Midas Pool Slow Magic (Goldwater Island)
+          if (isl.goldPool && Math.hypot(curX - isl.goldPool.x, curY - isl.goldPool.y) < isl.goldPool.radius - 4) {
+            if (this.state.goldSlowTimer <= 0) {
+              this.spawnFloatingText(curX, curY - 40, '✨ MIDAS SLOW!', '#fde047');
+            }
+            this.state.goldSlowTimer = 0.45;
           }
         }
       }
@@ -2521,31 +2884,83 @@ class NarniaGame {
         const angleToPlayer = Math.atan2(curY - dr.y, curX - dr.x);
         dr.angle = angleToPlayer;
 
-        // Swoop toward sweet-spot orbit (155px) while strafing so battles feel lively!
+        // Swoop toward sweet-spot orbit (155px) — or execute a fast Flame Swoop Dash!
         const desiredDist = 148;
-        const approach = distToPlayer > desiredDist ? 1 : distToPlayer < 95 ? -0.6 : 0.1;
+        let approach = distToPlayer > desiredDist ? 1 : distToPlayer < 95 ? -0.6 : 0.1;
+        let speedMult = 1;
+        if (dr.dashBurstTimer > 0) {
+          dr.dashBurstTimer = Math.max(0, dr.dashBurstTimer - dt);
+          approach = 1.6;
+          speedMult = 1.95;
+        }
         const strafeAngle = angleToPlayer + (Math.PI / 2) * dr.strafeDir;
-        dr.x += (Math.cos(angleToPlayer) * approach + Math.cos(strafeAngle) * 0.65) * dr.speed * dt;
-        dr.y += (Math.sin(angleToPlayer) * approach + Math.sin(strafeAngle) * 0.65) * dr.speed * dt;
+        dr.x += (Math.cos(angleToPlayer) * approach + Math.cos(strafeAngle) * (dr.dashBurstTimer > 0 ? 0.1 : 0.65)) * dr.speed * speedMult * dt;
+        dr.y += (Math.sin(angleToPlayer) * approach + Math.sin(strafeAngle) * (dr.dashBurstTimer > 0 ? 0.1 : 0.65)) * dr.speed * speedMult * dt;
+
+        // Special Boss Magic Attacks (Ring of Embers, Flame Swoop Dash, Arcane Teleport Blink!)
+        if (dr.dashAttack || dr.ringAttack || dr.blinkMagic) {
+          dr.specialCooldown = (dr.specialCooldown ?? 4.2) - dt;
+          if (dr.specialCooldown <= 0) {
+            dr.specialCooldown = dr.maxHp >= 20 ? 4.2 : 5.4;
+            const col = fireColors[dr.element] || '#f97316';
+            if (dr.blinkMagic && Math.random() < 0.45) {
+              // Arcane/Shadow Teleport Blink around the player!
+              const blinkA = Math.random() * Math.PI * 2;
+              this.spawnBurst(dr.x, dr.y - 16, '#c084fc', 18);
+              dr.x = curX + Math.cos(blinkA) * 185;
+              dr.y = curY + Math.sin(blinkA) * 185;
+              this.spawnBurst(dr.x, dr.y - 16, '#fde047', 18);
+              this.sound.playPortalWarp();
+              this.spawnFloatingText(dr.x, dr.y - 54, '✨ BLINK!', '#c084fc');
+            } else if (dr.ringAttack && Math.random() < 0.55) {
+              // 8-orb Ring of Embers / Starlight!
+              for (let k = 0; k < 8; k++) {
+                const ra = (k / 8) * Math.PI * 2 + this.time;
+                this.state.projectiles.push({
+                  x: dr.x + Math.cos(ra) * 24,
+                  y: dr.y - 16 + Math.sin(ra) * 24,
+                  vx: Math.cos(ra) * 215,
+                  vy: Math.sin(ra) * 215,
+                  radius: 10,
+                  color: col,
+                  fromDragon: true,
+                  damage: 1,
+                  life: 2.3
+                });
+              }
+              this.sound.playDragonRoar();
+              this.spawnFloatingText(dr.x, dr.y - 54, '🔥 RING OF FIRE!', '#fb923c');
+            } else if (dr.dashAttack) {
+              // Fast Flame Swoop Dash!
+              dr.dashBurstTimer = 0.65;
+              this.sound.playDragonRoar();
+              this.spawnFloatingText(dr.x, dr.y - 54, '⚡ SWOOP!', '#fde047');
+            }
+          }
+        }
 
         // Contact bump damage if dragon swoops right into explorer
         if (distToPlayer < 38) {
           this.damagePlayer(1);
         }
 
-        // Breathe Fireballs / Frost Bolts!
+        // Breathe Fireballs / Frost Bolts (3-way or 5-way on Celestial Boss!)
         dr.fireCooldown -= dt;
         if (dr.fireCooldown <= 0) {
           dr.fireCooldown = dr.fireRate;
           if (Math.random() < 0.35) dr.strafeDir *= -1;
           const col = fireColors[dr.element] || '#f97316';
-          const angles = dr.spreadShot ? [angleToPlayer - 0.28, angleToPlayer, angleToPlayer + 0.28] : [angleToPlayer];
+          const angles = dr.fiveWay
+            ? [angleToPlayer - 0.45, angleToPlayer - 0.22, angleToPlayer, angleToPlayer + 0.22, angleToPlayer + 0.45]
+            : dr.spreadShot
+            ? [angleToPlayer - 0.28, angleToPlayer, angleToPlayer + 0.28]
+            : [angleToPlayer];
           for (const a of angles) {
             this.state.projectiles.push({
               x: dr.x + Math.cos(a) * 28,
               y: dr.y - 16 + Math.sin(a) * 28,
-              vx: Math.cos(a) * 245,
-              vy: Math.sin(a) * 245,
+              vx: Math.cos(a) * 250,
+              vy: Math.sin(a) * 250,
               radius: 10,
               color: col,
               fromDragon: true,
@@ -2566,20 +2981,67 @@ class NarniaGame {
       }
     }
 
-    // Update Projectiles (Dragon fireballs & Player Starlight Bolts)
+    // ==================== PATROLLING SEA SERPENT NAVAL AI ====================
+    for (const srp of this.state.activeSerpents || []) {
+      if (srp.hp <= 0) continue;
+      if (srp.hitFlash > 0) srp.hitFlash = Math.max(0, srp.hitFlash - dt);
+      const dist = Math.hypot(curX - srp.x, curY - srp.y);
+      const distHome = Math.hypot(srp.x - srp.homeX, srp.y - srp.homeY);
+
+      if (this.state.inBoat && dist < 520 && distHome < 620) {
+        const aToShip = Math.atan2(curY - srp.y, curX - srp.x);
+        srp.angle = aToShip;
+        const approach = dist > 190 ? 1 : dist < 110 ? -0.5 : 0.1;
+        const strafe = aToShip + Math.PI / 2;
+        const nx = srp.x + (Math.cos(aToShip) * approach + Math.cos(strafe) * 0.6) * srp.speed * dt;
+        const ny = srp.y + (Math.sin(aToShip) * approach + Math.sin(strafe) * 0.6) * srp.speed * dt;
+        if (isInWater(nx, ny, this.time)) { srp.x = nx; srp.y = ny; }
+
+        if (dist < 46) {
+          this.damageShipHull(1, `${srp.name} rammed the Dawn Treader!`);
+        }
+
+        srp.fireCooldown -= dt;
+        if (srp.fireCooldown <= 0) {
+          srp.fireCooldown = srp.fireRate;
+          this.state.projectiles.push({
+            x: srp.x + Math.cos(aToShip) * 26,
+            y: srp.y - 10 + Math.sin(aToShip) * 26,
+            vx: Math.cos(aToShip) * 260,
+            vy: Math.sin(aToShip) * 260,
+            radius: 11,
+            color: fireColors[srp.element] || '#38bdf8',
+            fromDragon: true,
+            hitsShip: true,
+            damage: 1,
+            life: 2.4
+          });
+          this.sound.playNoise(0.08, 0.04, 720);
+        }
+      } else {
+        const pa = this.time * 0.8 + srp.homeY;
+        const tx = srp.homeX + Math.cos(pa) * 110;
+        const ty = srp.homeY + Math.sin(pa * 0.7) * 90;
+        srp.angle = Math.atan2(ty - srp.y, tx - srp.x);
+        srp.x += (tx - srp.x) * Math.min(1, dt * 2);
+        srp.y += (ty - srp.y) * Math.min(1, dt * 2);
+      }
+    }
+
+    // Update Projectiles (Dragon fireballs, Serpent bolts & Player Starlight Bolts/Cannons)
     for (let i = this.state.projectiles.length - 1; i >= 0; i--) {
       const pr = this.state.projectiles[i];
       pr.life -= dt;
       if (pr.life <= 0) { this.state.projectiles.splice(i, 1); continue; }
 
-      // Gentle homing for player's Starlight Bolt!
+      // Gentle homing for player's Starlight Bolt (targets Dragons & Sea Serpents!)
       if (!pr.fromDragon && pr.homing) {
         let target = null;
-        let bestD = 380;
-        for (const dr of this.state.activeDragons) {
-          if (dr.hp <= 0) continue;
-          const d = Math.hypot(dr.x - pr.x, dr.y - pr.y);
-          if (d < bestD) { bestD = d; target = dr; }
+        let bestD = 420;
+        for (const foe of [...this.state.activeDragons, ...this.state.activeSerpents]) {
+          if (foe.hp <= 0) continue;
+          const d = Math.hypot(foe.x - pr.x, foe.y - pr.y);
+          if (d < bestD) { bestD = d; target = foe; }
         }
         if (target) {
           const desired = Math.atan2(target.y - 14 - pr.y, target.x - pr.x);
@@ -2593,9 +3055,8 @@ class NarniaGame {
       pr.y += pr.vy * dt;
 
       if (pr.fromDragon) {
-        if (Math.hypot(pr.x - curX, pr.y - (curY - 14)) < pr.radius + 18) {
+        if (Math.hypot(pr.x - curX, pr.y - (curY - 14)) < pr.radius + (this.state.inBoat ? 26 : 18)) {
           if (this.state.shieldTimer > 0) {
-            // Aslan's Golden Shield REFLECTS fireballs right back at the dragon!
             pr.fromDragon = false;
             pr.vx = -pr.vx * 1.5;
             pr.vy = -pr.vy * 1.5;
@@ -2605,19 +3066,48 @@ class NarniaGame {
             this.sound.playShieldBlock();
             this.spawnFloatingText(curX, curY - 46, 'REFLECT!', '#fde047');
           } else {
-            this.damagePlayer(pr.damage);
+            if (this.state.inBoat && pr.hitsShip) {
+              this.damageShipHull(1, 'A Narnian Sea Serpent blasted the Dawn Treader!');
+            } else {
+              this.damagePlayer(pr.damage);
+            }
             this.state.projectiles.splice(i, 1);
           }
         }
       } else {
+        let hit = false;
         for (const dr of this.state.activeDragons) {
           if (dr.hp <= 0) continue;
           if (Math.hypot(pr.x - dr.x, pr.y - (dr.y - 16)) < pr.radius + 32) {
             this.damageDragon(dr, pr.damage, pr.vx * 0.05, pr.vy * 0.05);
-            this.state.projectiles.splice(i, 1);
+            hit = true;
             break;
           }
         }
+        if (!hit) {
+          for (const srp of this.state.activeSerpents || []) {
+            if (srp.hp <= 0) continue;
+            if (Math.hypot(pr.x - srp.x, pr.y - srp.y) < pr.radius + 34) {
+              this.damageSerpent(srp, pr.damage);
+              hit = true;
+              break;
+            }
+          }
+        }
+        // Starlight Bolts can also ignite Goldwater Sun Pillars from afar!
+        if (!hit && !this.state.sunPillarsSolved) {
+          const goldIsl = LEGENDARY_ISLANDS.find(l => l.id === 'leg_goldwater');
+          if (goldIsl && goldIsl.sunPillars) {
+            for (const sp of goldIsl.sunPillars) {
+              if (Math.hypot(pr.x - sp.x, pr.y - (sp.y - 24)) < pr.radius + 24) {
+                this.strikeSunPillar(sp);
+                hit = true;
+                break;
+              }
+            }
+          }
+        }
+        if (hit) this.state.projectiles.splice(i, 1);
       }
     }
 
@@ -2701,6 +3191,20 @@ class NarniaGame {
           if (d < bestD) { bestD = d; best = { type: 'brazier', data: br, x: br.x, y: br.y, prompt: 'Light Crystal Brazier' }; }
         }
         for (const isl of nearIslands) {
+          if (isl.magicRunes) {
+            for (const r of isl.magicRunes) {
+              if (this.state.activatedRunes.includes(r.id)) continue;
+              const d = Math.hypot(curX - r.x, curY - r.y);
+              if (d < bestD) { bestD = d; best = { type: 'magic_rune', data: r, x: r.x, y: r.y, prompt: `Activate ${r.label} 🔮` }; }
+            }
+          }
+          if (isl.beacons) {
+            for (const bc of isl.beacons) {
+              if (this.state.litDarkBeacons.includes(bc.id)) continue;
+              const d = Math.hypot(curX - bc.x, curY - bc.y);
+              if (d < bestD) { bestD = d; best = { type: 'dark_beacon', data: bc, x: bc.x, y: bc.y, prompt: `Light ${bc.name} 🌟` }; }
+            }
+          }
           for (const tr of isl.treasures) {
             if (this.state.collectedIslandTreasures.includes(tr.id)) continue;
             const d = Math.hypot(curX - tr.x, curY - tr.y);
