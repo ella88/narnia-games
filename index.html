@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Narnia Map Adventure — Dragons, Lairs & Infinite Islands</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <!-- Main 2D Game World Canvas -->
@@ -219,8 +219,9 @@
         </div>
         <div class="modal-header-right">
           <span id="voyageSummaryBadge" class="explored-badge">🐉 0 Dragons • 🏝️ 0 Islands • 💎 0 Loot</span>
-          <button id="btnExportSave" class="btn-secondary btn-compact" title="Download your save file as backup">⬇️ Export Save</button>
-          <button id="btnImportSave" class="btn-secondary btn-compact" title="Restore progress from a save file">⬆️ Import Save</button>
+          <button id="btnCopySaveLink" class="btn-secondary btn-compact" title="Copy a bookmarkable URL containing all your progress!">🔗 Save Link</button>
+          <button id="btnExportSave" class="btn-secondary btn-compact" title="Download your save file as backup">⬇️ Export</button>
+          <button id="btnImportSave" class="btn-secondary btn-compact" title="Restore progress from a save file">⬆️ Import</button>
           <button id="btnResetGame" class="btn-secondary btn-compact">↻ New Game</button>
           <button id="btnCloseJournal" class="btn-close">✕ Close (R)</button>
         </div>
@@ -257,6 +258,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js"></script>
+  <script type="module" src="js/game.js?v=5"></script>
 </body>
 </html>

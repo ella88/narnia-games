@@ -40,6 +40,8 @@ import {
   readBestLocalSave,
   readSaveFromIDB,
   persistSaveEverywhere,
+  encodeSaveToHashToken,
+  expandCompactSave,
   requestPersistentBrowserStorage,
   isLocalStorageWritable
 } from './saveStorage.js';
@@ -112,7 +114,8 @@ class NarniaGame {
       if (!idbSave) return;
       const localScore = localSave ? scoreSaveProgress(localSave) : -1;
       const idbScore = scoreSaveProgress(idbSave);
-      if (idbScore > localScore && (!localSave || localScore <= 0)) {
+      const idbNewer = (idbSave.savedAt || 0) > (localSave?.savedAt || 0);
+      if (!localSave || idbScore > localScore || (idbScore === localScore && idbNewer)) {
         persistSaveEverywhere(idbSave);
         if (!this.started) {
           this.refreshTitleSaveUI(idbSave);
@@ -262,52 +265,56 @@ class NarniaGame {
     }
   }
 
+  buildSaveData() {
+    // Only update lastSafeSpot when safely on dry land (never in the middle of moving-island ocean channels!)
+    if (!this.state.inBoat && !this.state.gameOver) {
+      const isl = getIslandAtPoint(this.state.player.x, this.state.player.y, 12, this.time);
+      if (isl) {
+        this.state.lastSafeSpot = { type: 'island', islandId: isl.id, label: isl.name };
+      } else if (!isInWater(this.state.player.x, this.state.player.y, this.time)) {
+        const reg = getRegionAt(this.state.player.x, this.state.player.y, this.time);
+        this.state.lastSafeSpot = {
+          type: 'mainland',
+          x: this.state.player.x,
+          y: this.state.player.y,
+          shipX: SHIP_START.x,
+          shipY: SHIP_START.y,
+          label: reg.name
+        };
+      }
+    }
+    return {
+      savedAt: Date.now(),
+      player: this.state.player,
+      ship: this.state.ship,
+      inBoat: this.state.inBoat,
+      lastSafeSpot: this.state.lastSafeSpot,
+      fogKeys: Array.from(this.state.fogSet).slice(-4000),
+      trailHistory: this.state.trailHistory.slice(-260),
+      discoveredLandmarks: this.state.discoveredLandmarks,
+      discoveredIslands: this.state.discoveredIslands,
+      talkedNpcs: this.state.talkedNpcs,
+      tools: this.state.tools,
+      revealedTreasures: this.state.revealedTreasures,
+      collectedTreasures: this.state.collectedTreasures,
+      collectedIslandTreasures: this.state.collectedIslandTreasures,
+      collectedAcorns: this.state.collectedAcorns,
+      acornBalance: this.state.acornBalance,
+      collectedKeyIds: this.state.collectedKeyIds,
+      keysHeld: this.state.keysHeld,
+      unlockedLairs: this.state.unlockedLairs,
+      defeatedDragons: this.state.defeatedDragons,
+      skills: this.state.skills,
+      chimeProgress: this.state.chimeProgress,
+      litBraziers: this.state.litBraziers,
+      waypoint: this.state.waypoint,
+      victoryShown: this.state.victoryShown
+    };
+  }
+
   saveGame() {
     try {
-      // Only update lastSafeSpot when safely on dry land (never in the middle of moving-island ocean channels!)
-      if (!this.state.inBoat && !this.state.gameOver) {
-        const isl = getIslandAtPoint(this.state.player.x, this.state.player.y, 12, this.time);
-        if (isl) {
-          this.state.lastSafeSpot = { type: 'island', islandId: isl.id, label: isl.name };
-        } else if (!isInWater(this.state.player.x, this.state.player.y, this.time)) {
-          const reg = getRegionAt(this.state.player.x, this.state.player.y, this.time);
-          this.state.lastSafeSpot = {
-            type: 'mainland',
-            x: this.state.player.x,
-            y: this.state.player.y,
-            shipX: SHIP_START.x,
-            shipY: SHIP_START.y,
-            label: reg.name
-          };
-        }
-      }
-      const data = {
-        savedAt: Date.now(),
-        player: this.state.player,
-        ship: this.state.ship,
-        inBoat: this.state.inBoat,
-        lastSafeSpot: this.state.lastSafeSpot,
-        fogKeys: Array.from(this.state.fogSet).slice(-4000),
-        trailHistory: this.state.trailHistory.slice(-260),
-        discoveredLandmarks: this.state.discoveredLandmarks,
-        discoveredIslands: this.state.discoveredIslands,
-        talkedNpcs: this.state.talkedNpcs,
-        tools: this.state.tools,
-        revealedTreasures: this.state.revealedTreasures,
-        collectedTreasures: this.state.collectedTreasures,
-        collectedIslandTreasures: this.state.collectedIslandTreasures,
-        collectedAcorns: this.state.collectedAcorns,
-        acornBalance: this.state.acornBalance,
-        collectedKeyIds: this.state.collectedKeyIds,
-        keysHeld: this.state.keysHeld,
-        unlockedLairs: this.state.unlockedLairs,
-        defeatedDragons: this.state.defeatedDragons,
-        skills: this.state.skills,
-        chimeProgress: this.state.chimeProgress,
-        litBraziers: this.state.litBraziers,
-        waypoint: this.state.waypoint,
-        victoryShown: this.state.victoryShown
-      };
+      const data = this.buildSaveData();
       const ok = persistSaveEverywhere(data);
       if (ok) this.flashSavedIndicator();
     } catch {
@@ -379,9 +386,9 @@ class NarniaGame {
   }
 
   exportSaveFile() {
-    this.saveGame();
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return;
+    const data = this.buildSaveData();
+    persistSaveEverywhere(data);
+    const raw = JSON.stringify(data);
     const blob = new Blob([raw], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -395,12 +402,31 @@ class NarniaGame {
     this.showToast('⬇️', 'Save File Exported!', 'Saved narnia-save.json — you can import it on any browser or URL!');
   }
 
+  async copySaveLink() {
+    const data = this.buildSaveData();
+    persistSaveEverywhere(data);
+    const token = encodeSaveToHashToken(data);
+    if (!token) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}#save=${token}`;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        this.sound.playSaveChime();
+        this.showToast('🔗', 'Save Link Copied!', 'Bookmark this URL (Cmd+D) or paste it anytime — works even if your browser clears data!');
+        return;
+      }
+    } catch {
+      // Fallback prompt below
+    }
+    window.prompt('Copy or bookmark this Save Link:', shareUrl);
+  }
+
   importSaveFile(file) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result || ''));
+        const parsed = expandCompactSave(JSON.parse(String(reader.result || '')));
         if (!parsed || typeof parsed !== 'object' || !parsed.player) {
           this.showToast('⚠️', 'Invalid Save File', 'Please pick a valid narnia-save.json file.');
           return;
@@ -454,6 +480,7 @@ class NarniaGame {
     document.getElementById('btnTitleImport').addEventListener('click', () => fileInput.click());
     document.getElementById('btnImportSave').addEventListener('click', () => fileInput.click());
     document.getElementById('btnExportSave').addEventListener('click', () => this.exportSaveFile());
+    document.getElementById('btnCopySaveLink').addEventListener('click', () => this.copySaveLink());
 
     document.getElementById('btnContinue').addEventListener('click', () => {
       this.sound.init();
