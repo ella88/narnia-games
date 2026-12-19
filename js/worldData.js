@@ -1,82 +1,82 @@
-// Narnia World Map & Adventure Data
-// Mainland Narnia occupies 0..3600 x 0..2600, surrounded by the INFINITE Great Eastern Sea & Islands!
+// Ancient Greece & Aegean Sea World Data
+// Mainland Greece occupies 0..3600 x 0..2600, surrounded by the INFINITE Aegean Sea, Clashing Rocks & Greek Islands!
 import { getIslandAtPoint, isPointOnIsland, getIslandsInRect, getSeaHazardsInRect } from './infiniteIslands.js';
 
 export const WORLD_WIDTH = 3600;
 export const WORLD_HEIGHT = 2600;
 export const SHIP_START = { x: 3415, y: 1848 };
 
-// Regions with bounds & visual theme
+// Regions with bounds & visual theme (IDs kept intact for 100% save compatibility)
 export const REGIONS = [
   {
     id: 'lantern_waste',
-    name: 'Lantern Waste',
-    subtitle: 'Snowy Woods of the Lamp-post',
+    name: 'Mount Olympus Slope',
+    subtitle: 'Snowy Marble Peaks & Olive Pines',
     biome: 'snow',
     x: 0, y: 1200, w: 1250, h: 1400,
     labelX: 540, labelY: 1850,
     mapColor: '#e6eff3',
-    description: 'Evergreen pines blanketed in gentle snow, where the glowing Lamp-post welcomes travelers from the Wardrobe.'
+    description: 'High marble slopes blanketed in mountain snow, where the Eternal Olympic Flame welcomes young Greek heroes.'
   },
   {
     id: 'frozen_spire',
-    name: 'The Frozen Spire',
-    subtitle: 'Icy Courtyard of the White Witch',
+    name: 'Peaks of Boreas',
+    subtitle: 'Icy Citadel of the North Wind',
     biome: 'ice',
     x: 0, y: 0, w: 1250, h: 1200,
     labelX: 600, labelY: 560,
     mapColor: '#d7e8f4',
-    description: 'Glittering ice towers and playful frost winds. Warm braziers hold the secret to melting the enchanted crystal seal.'
+    description: 'Glittering frozen pillars swept by Boreas’s winter gusts. Three unlit braziers guard Zeus’s Laurel Crown.'
   },
   {
     id: 'beavers_dam',
-    name: "Beaver's Dam",
-    subtitle: 'The Great Frozen Bend',
+    name: "Hephaestus's Crossing",
+    subtitle: 'River Styx Dam & Forge',
     biome: 'snow_meadow',
     x: 1250, y: 0, w: 1050, h: 1150,
     labelX: 1860, labelY: 250,
     mapColor: '#e3ecdf',
-    description: 'Where winter meets spring! Mr. Beaver’s cozy lodge sits right by the dam and wooden bridges.'
+    description: 'Where mountain snow melts into golden valleys! Hephaestus’s glowing forge sits beside the timber dam.'
   },
   {
     id: 'aslan_camp',
-    name: "Aslan's Camp",
-    subtitle: 'The Stone Table Meadow',
+    name: 'Oracle of Delphi',
+    subtitle: "Athena's Sacred Meadow & Altar",
     biome: 'meadow',
     x: 1250, y: 1150, w: 1050, h: 1450,
     labelX: 1760, labelY: 1860,
     mapColor: '#dce8c6',
-    description: 'Warm spring sunshine, bright pavilions, and the ancient Stone Table where Aslan greets brave explorers.'
+    description: 'Sunlit olive meadows, fluttering Greek banners, and the sacred marble Oracle Altar where Athena guides heroes.'
   },
   {
     id: 'whispering_woods',
-    name: 'Whispering Woods',
-    subtitle: 'Dryad Glade & Musical Chimes',
+    name: 'Grove of Artemis',
+    subtitle: 'Enchanted Woods & Silver Lyre Chimes',
     biome: 'forest',
     x: 2300, y: 0, w: 720, h: 1250,
     labelX: 2630, labelY: 520,
     mapColor: '#cfe2bc',
-    description: 'Ancient talking trees, glowing mushrooms, and hidden chimes that sing when rung in the right order.'
+    description: 'Ancient dryad olive groves and glowing shrines where Apollo’s silver chimes sing when rung in order.'
   },
   {
     id: 'beruna_fords',
-    name: 'Beruna Fords',
-    subtitle: 'Mossy Ruins & Star Obelisk',
+    name: 'Ruins of Mycenae',
+    subtitle: 'Ancient Marble Arches & Star Obelisk',
     biome: 'meadow',
     x: 2300, y: 1250, w: 720, h: 1350,
     labelX: 2620, labelY: 1900,
     mapColor: '#dde6be',
-    description: 'Ancient stone arches beside the sparkling river fork where Centaurs watch the stars.'
+    description: 'Moss-covered Greek columns beside the sparkling river ford where Odysseus charts the constellations.'
   },
   {
     id: 'cair_paravel',
-    name: 'Cair Paravel',
-    subtitle: 'Golden Castle by the Eastern Sea',
+    name: 'Harbor of Iolcus',
+    subtitle: 'Marble Acropolis & The Aegean Sea',
     biome: 'beach',
     x: 3020, y: 0, w: 580, h: 2600,
     labelX: 3250, labelY: 1280,
     mapColor: '#f3e5be',
-    description: 'The gleaming four-towered castle overlooking the Great Eastern Ocean, where the Dawn Treader waits at the pier!'
+    description: 'The gleaming marble Acropolis overlooking the Aegean Sea, where Jason’s legendary ship — The Argo — waits at the pier!'
   }
 ];
 
@@ -184,299 +184,299 @@ export const TRAILS = [
   ]
 ];
 
-// Major Discoverable Landmarks (stamped onto the Parchment Map + Fast Travel once discovered!)
+// Major Discoverable Landmarks (IDs kept intact for 100% save compatibility!)
 export const LANDMARKS = [
   {
     id: 'wardrobe',
-    name: 'The Spare Wardrobe',
+    name: 'Temple Gate of Hermes',
     region: 'lantern_waste',
     x: 255, y: 2210,
-    icon: '🚪',
+    icon: '🏛️',
     discoveredByDefault: true,
     fastTravel: true,
-    description: 'The enchanted wooden wardrobe that leads from Professor Kirke’s house straight into snowy Narnia.'
+    description: 'The golden-lit marble gate of Mount Olympus where your Greek mythology odyssey begins.'
   },
   {
     id: 'lamppost',
-    name: 'The Iron Lamp-post',
+    name: 'Eternal Olympic Flame',
     region: 'lantern_waste',
     x: 470, y: 2010,
-    icon: '🏮',
+    icon: '🔥',
     discoveredByDefault: true,
     fastTravel: true,
-    description: 'A glowing street lamp standing mysteriously in the middle of the snowy forest.'
+    description: 'A sacred bronze brazier pillar burning bright in the snowy foothills of Mount Olympus.'
   },
   {
     id: 'tumnus_cave',
-    name: "Mr. Tumnus's Cozy Cave",
+    name: "Chiron's Mountain Grotto",
     region: 'lantern_waste',
     x: 710, y: 1700,
-    icon: '🧣',
+    icon: '🏹',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'A warm sandstone cave filled with books, toast, and friendly faun hospitality.'
+    description: 'The warm sandstone grotto where Chiron trains young Greek heroes in maps, bows, and bravery.'
   },
   {
     id: 'beaver_lodge',
-    name: "Beaver's Dam Lodge",
+    name: "Hephaestus's Forge",
     region: 'beavers_dam',
     x: 1770, y: 520,
-    icon: '🦫',
+    icon: '⚒️',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'A clever timber lodge right above the dam, with chimney smoke curling into the crisp sky.'
+    description: 'A roaring timber-and-stone smithy right beside the river crossing, puffing sparks into the sky.'
   },
   {
     id: 'stone_table',
-    name: 'The Stone Table',
+    name: 'Oracle Altar of Delphi',
     region: 'aslan_camp',
     x: 1780, y: 1540,
-    icon: '🦁',
+    icon: '🦉',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'The sacred carved stone slab atop the sunny hill, surrounded by colorful royal banners.'
+    description: 'The sacred carved marble altar atop the sunlit hill where Athena blesses passing heroes.'
   },
   {
     id: 'dryad_glade',
-    name: 'Whispering Chime Glade',
+    name: "Apollo's Lyre Glade",
     region: 'whispering_woods',
     x: 2660, y: 550,
     icon: '🔔',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'A ring of ancient silver chimes hanging among golden-leafed trees.'
+    description: 'A ring of ancient silver temple chimes hanging beneath golden olive boughs.'
   },
   {
     id: 'beruna_ruins',
-    name: 'Beruna Star Ruins',
+    name: 'Ruins of Mycenae',
     region: 'beruna_fords',
     x: 2810, y: 1840,
     icon: '🏛️',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'Moss-covered marble arches and a carved compass obelisk near the river ford.'
+    description: 'Moss-covered Greek marble columns and a starlight obelisk overlooking the river ford.'
   },
   {
     id: 'frozen_spire',
-    name: 'Courtyard of the Frozen Spire',
+    name: 'Citadel of Boreas',
     region: 'frozen_spire',
     x: 630, y: 620,
     icon: '❄️',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'Glittering towers of eternal ice. Three unlit braziers wait for a warm flame.'
+    description: 'Glittering ice towers of the North Wind. Three unlit sacred braziers await Prometheus’s fire.'
   },
   {
     id: 'cair_paravel',
-    name: 'Castle Cair Paravel',
+    name: 'Acropolis of Iolcus',
     region: 'cair_paravel',
     x: 3110, y: 1140,
-    icon: '🏰',
+    icon: '🏛️',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'The gleaming four-spired castle of the High Kings and Queens of Narnia.'
+    description: 'The gleaming marble citadel overlooking the Aegean Sea.'
   },
   {
     id: 'dawn_treader',
-    name: 'Dawn Treader Pier',
+    name: 'The Argo Harbor Pier',
     region: 'cair_paravel',
     x: 3255, y: 1850,
     icon: '⛵',
     discoveredByDefault: false,
     fastTravel: true,
-    description: 'A proud golden dragon-prowed ship bobbing gently in the Eastern Sea!'
+    description: 'Jason’s legendary trireme — The Argo — waiting to sail past the Clashing Rocks!'
   }
 ];
 
-// Friendly Narnia Characters who give clues, tools, and story!
+// Friendly Greek Gods & Mythological Heroes
 export const NPCS = [
   {
     id: 'tumnus',
-    name: 'Mr. Tumnus',
-    title: 'Friendly Faun',
-    sprite: 'faun',
+    name: 'Chiron',
+    title: 'Wise Centaur Trainer',
+    sprite: 'centaur',
     x: 560, y: 1940,
     region: 'lantern_waste',
     givesTool: 'shovel',
     revealsTreasure: 'lucy_cordial',
     linesIntro: [
-      'Oh! A Son of Adam, right by the Lamp-post! Welcome to Narnia, young explorer!',
-      'Six Royal Treasures of Narnia were hidden long ago to keep them safe from the endless winter. Take this Explorer’s Shovel — and check your Map (press M)!',
-      'Your first clue: Look for the Red X in the snowy cedar clearing EAST of my cave (north-east of here). Walk there and press SPACE to dig!'
+      'Hail, young hero! Welcome to Mount Olympus Slope! I am Chiron, trainer of Heracles, Achilles, and Jason!',
+      'Six Sacred Relics of Olympus were hidden across Ancient Greece. Take this Bronze Spade — and inspect your Sea Chart (press M)!',
+      'Your first quest: Look for the Red X in the snowy pine clearing north-east of my grotto. Walk there and press SPACE to dig!'
     ],
     linesAfter: [
-      'Tip for master map-readers: Click anywhere on the big Map (M) to drop a golden Compass Pin, and a glowing firefly will guide your way!',
-      'Once you find Lucy’s Healing Cordial, cross the Lantern Creek Bridge east to visit Aslan at the Stone Table!'
+      'Tip for master navigators: Click anywhere on the big Map (M) to drop a golden Compass Pin, and Hermes’s guiding light will lead you!',
+      'Once you uncover Asclepius’s Ambrosia Vial, cross east to visit Athena at the Oracle of Delphi!'
     ]
   },
   {
     id: 'beaver',
-    name: 'Mr. Beaver',
-    title: 'Master Builder',
+    name: 'Hephaestus',
+    title: 'God of the Forge',
     sprite: 'beaver',
     x: 1840, y: 565,
     region: 'beavers_dam',
     givesTool: 'lantern',
     revealsTreasure: 'peter_shield',
     linesIntro: [
-      'Huzzah! You crossed my dam safe and sound! I’m Mr. Beaver, and I’ve got something mighty handy for a treasure hunter.',
-      'Take this Warm Narnian Lantern! It melts enchanted ice blocks and lights frozen braziers!',
-      'I spotted Peter’s Shield frozen inside an ice block on the snowy bank WEST of my dam (just north of the river bend). Walk up to the ice chest and press SPACE to thaw it!'
+      'Ho there, brave traveler! Welcome to my riverside forge! I am Hephaestus, smith of the Olympian gods.',
+      'Take this Flame of Prometheus! Its eternal fire melts Boreas’s enchanted ice and lights frozen temple braziers!',
+      'I spotted Athena’s Aegis Shield frozen inside a frost block WEST of my crossing. Walk up to the ice chest and press SPACE to thaw it!'
     ],
     linesAfter: [
-      'With that Warm Lantern, you can also brave the Frozen Spire in the far north-west! Light all 3 Crystal Braziers there to unlock the Crown of Cair Paravel!',
-      'Don’t worry about the silly frost-whirlwinds at the Spire — they only give a playful snowy push!'
+      'With Prometheus’s Flame, brave the Citadel of Boreas in the far north-west! Light all 3 Ice Braziers there to unlock Zeus’s Laurel Crown!',
+      'Watch out for Boreas’s howling snow-whirlwinds — time your steps between the gusts!'
     ]
   },
   {
     id: 'aslan',
-    name: 'Aslan',
-    title: 'The Great Lion',
+    name: 'Athena',
+    title: 'Goddess of Wisdom',
     sprite: 'lion',
     x: 1780, y: 1475,
     region: 'aslan_camp',
     givesTool: 'spyglass',
     revealsTreasure: 'susan_horn',
     linesIntro: [
-      'Welcome, brave Explorer. Your footsteps have brought spring back to these meadows.',
-      'I grant you the Golden Spyglass — it marks distant mysteries on your parchment map whenever you press the Spyglass or Map button!',
-      'Seek the 6 Royal Treasures across Narnia: in Lantern Waste, Beaver’s Dam, Whispering Woods, Beruna Fords, the Frozen Spire, and by the Eastern Sea. Return to me or Cair Paravel when all 6 shine in your satchel!'
+      'Greetings, young hero. Courage and wisdom shine bright within you — I have restored your Hearts to full!',
+      'Accept Argus’s Golden Spyglass — it marks distant relics, keys, and heroes right across your parchment map!',
+      'Hunt the 6 Sacred Relics of Olympus across Greece, collect Keys to slay Drakons, and sail The Argo past the Clashing Rocks into the Aegean Sea!'
     ],
     linesAfter: [
-      'Remember, young cartographer: open your Map (M) whenever you wish to fast-travel to any landmark you have already discovered!',
-      'You have found {FOUND} of 6 Royal Treasures. Courage, dear heart — Narnia cheers you on!'
+      'Remember, wise navigator: open your Sea Chart (M) anytime to Fast Travel to discovered landmarks or Greek islands!',
+      'You have recovered {FOUND} of 6 Sacred Relics of Olympus. Onward — Mount Olympus cheers you on!'
     ],
     linesVictory: [
-      'Magnificent! All 6 Royal Treasures of Narnia have been restored! You are hereby named High Explorer of Cair Paravel!',
-      'Walk east to the Dawn Treader Pier whenever you wish to celebrate — or keep exploring to find all 20 Golden Star Acorns!'
+      'Glorious victory! All 6 Sacred Relics of Olympus have been restored! You are crowned Champion of the Aegean!',
+      'Sail east aboard The Argo past the Clashing Rocks to conquer Circe’s Isle, Dragon Island, King Midas’s Tarn, Tartarus, and the Garden of the Hesperides!'
     ]
   },
   {
     id: 'trufflehunter',
-    name: 'Trufflehunter',
-    title: 'Wise Badger',
-    sprite: 'badger',
+    name: 'Pan',
+    title: 'Satyr of the Groves',
+    sprite: 'faun',
     x: 2510, y: 650,
     region: 'whispering_woods',
     revealsTreasure: 'susan_horn',
     linesIntro: [
-      'Good day, traveler! Listen closely to the Whispering Woods...',
-      'Susan’s Ivory Horn rests inside the enchanted glade nearby, sealed by 3 Silver Forest Chimes.',
-      'Ring the chimes in order from 1 (Blue), to 2 (Green), to 3 (Gold) — I’ve marked all three chimes right on your map!'
+      'Well met, traveler! Listen closely to the music in Artemis’s Sacred Grove...',
+      'Artemis’s Silver Bow rests inside the enchanted glade nearby, sealed by 3 Silver Lyre Chimes.',
+      'Ring the chimes in order from 1 (Blue), to 2 (Green), to 3 (Gold) — I’ve marked all three on your map!'
     ],
     linesAfter: [
-      'Ring Chime 1 (Blue), then Chime 2 (Green), then Chime 3 (Gold) to unlock Susan’s Ivory Horn!'
+      'Ring Lyre Chime 1 (Blue), then 2 (Green), then 3 (Gold) to unlock Artemis’s Silver Bow!'
     ]
   },
   {
     id: 'glenstorm',
-    name: 'Glenstorm',
-    title: 'Star-Gazing Centaur',
-    sprite: 'centaur',
+    name: 'Odysseus',
+    title: 'Master Navigator',
+    sprite: 'badger',
     x: 2745, y: 1780,
     region: 'beruna_fords',
     revealsTreasure: 'edmund_torch',
     linesIntro: [
-      'Hail, young navigator! I am Glenstorm, watcher of the heavens.',
-      'The stars reveal where Edmund’s Silver Torch lies hidden: "South of the Beruna Bridge, buried beside the mossy Star Obelisk near the southern ruin pillars."',
-      'I have sketched its Red X onto your Parchment Map. Bring your shovel!'
+      'Hail, fellow voyager! I am Odysseus of Ithaca, master of sea charts and clever plans.',
+      'My star charts show where Prometheus’s Silver Torch is buried: "South of the Mycenae Bridge, beside the mossy obelisk near the southern columns."',
+      'I’ve sketched its Red X onto your Map. Bring your Bronze Spade!'
     ],
     linesAfter: [
-      'Check your Map (M) for the Red X south of my ruins. Use your Shovel (SPACE) on the sparkling mound!'
+      'Check your Map (M) for the Red X south of the Mycenae Ruins. Use your Spade (SPACE) on the sparkling mound!'
     ]
   },
   {
     id: 'reepicheep',
-    name: 'Reepicheep',
-    title: 'Chief Mouse of Narnia',
+    name: 'Jason',
+    title: 'Captain of the Argonauts',
     sprite: 'mouse',
     x: 3170, y: 1790,
     region: 'cair_paravel',
     revealsTreasure: 'dawn_compass',
     linesIntro: [
-      'En garde—ah, pardon me! A fellow adventurer! I am Reepicheep, at your noble service!',
-      'Walk right onto the wooden pier beside me and press SPACE to board the Dawn Treader! You can sail east across the Great Eastern Sea to discover INFINITE hidden treasure islands!',
-      'And don’t forget: atop the golden sands NORTH of Castle Cair Paravel beneath the twin palms lies buried the Starlight Compass!'
+      'Ahoy, hero! I am Jason, Captain of the Argonauts! My ship — The Argo — awaits right on this wooden pier!',
+      'Beware! Just east of the harbor wait THE CLASHING ROCKS (Symplegades) — giant moving sea-cliffs that slam together! Time the gap or your ship will be crushed!',
+      'Also check the golden sands NORTH of the Acropolis beneath the twin palms for the Golden Fleece Compass!'
     ],
     linesAfter: [
-      'Step onto the pier and press SPACE to sail the Dawn Treader! Sail up to any island’s dock or sandy shore and press SPACE to drop anchor and explore!',
-      'Check the beach north of Castle Cair Paravel on your map for the Starlight Compass too!'
+      'Step onto the pier and press SPACE to sail The Argo! Beware the Clashing Rocks & swarming Aegean Sea Serpents — fire cannons with [F]!',
+      'Hunt treasures to break the magic seals around Circe’s Isle, Mount Etna, Midas’s Tarn, Tartarus, and the Garden of the Hesperides!'
     ]
   }
 ];
 
-// The 6 Royal Treasures (Main Quest!)
+// The 6 Sacred Relics of Olympus (IDs kept intact for 100% save compatibility!)
 export const TREASURES = [
   {
     id: 'lucy_cordial',
-    name: "Lucy's Healing Cordial",
-    icon: '🧪',
+    name: 'Ambrosia Vial of Asclepius',
+    icon: '🏺',
     region: 'lantern_waste',
     x: 845, y: 1445,
-    method: 'dig', // Requires digging (shovel)
+    method: 'dig',
     requiresTool: 'shovel',
-    clue: 'Buried in the snowy cedar clearing north-east of Mr. Tumnus’s cave, just west of Lantern Creek.',
-    story: 'A diamond bottle glowing with drops of fire-flower nectar that can heal any traveler.',
+    clue: 'Buried in the snowy pine clearing north-east of Chiron’s Grotto, just west of the mountain stream.',
+    story: 'A golden amphora filled with nectar of Olympus that restores a hero’s full strength.',
     revealedByDefault: true
   },
   {
     id: 'peter_shield',
-    name: "Peter's Shield of the Lion",
+    name: 'Aegis Shield of Athena',
     icon: '🛡️',
     region: 'beavers_dam',
     x: 1370, y: 540,
-    method: 'thaw', // Frozen in ice chest — needs Mr. Beaver's Warm Lantern
+    method: 'thaw',
     requiresTool: 'lantern',
-    clue: 'Encased in magical frost west of Beaver’s Dam! Ask Mr. Beaver for his Warm Lantern to melt the ice.',
-    story: 'A gleaming silver shield emblazoned with a proud crimson lion.',
+    clue: 'Frozen in Boreas’s frost west of Hephaestus’s Crossing! Borrow Prometheus’s Flame from Hephaestus to thaw it.',
+    story: 'Athena’s legendary bronze shield gleaming with the golden owl of wisdom.',
     revealedByDefault: false
   },
   {
     id: 'susan_horn',
-    name: "Susan's Ivory Horn",
-    icon: '📯',
+    name: 'Silver Bow of Artemis',
+    icon: '🏹',
     region: 'whispering_woods',
     x: 2665, y: 515,
-    method: 'chimes', // Unlocked by ringing the 3 chimes in order 1 -> 2 -> 3
+    method: 'chimes',
     requiresTool: null,
-    clue: 'Sealed in the Whispering Woods glade! Ring Chime 1 (Blue), Chime 2 (Green), and Chime 3 (Gold) in order.',
-    story: 'Whenever blown in times of need, brave friends of Narnia always answer its call.',
+    clue: 'Sealed in the Grove of Artemis! Ring Apollo’s 3 Lyre Chimes in order: 1 (Blue) → 2 (Green) → 3 (Gold).',
+    story: 'A moonlit silver bow blessed by Artemis, goddess of the hunt and wild forests.',
     revealedByDefault: false
   },
   {
     id: 'edmund_torch',
-    name: "Edmund's Silver Torch",
+    name: 'Torch of Prometheus',
     icon: '🔦',
     region: 'beruna_fords',
     x: 2790, y: 2150,
     method: 'dig',
     requiresTool: 'shovel',
-    clue: 'Buried south of Beruna Star Ruins by the ancient mossy obelisk near the river bank.',
-    story: 'A silver explorer’s torch whose gentle flame never flickers out, even in strong winds.',
+    clue: 'Buried south of Mycenae Ruins beside the ancient mossy obelisk near the river bank.',
+    story: 'A silver Olympian torch carrying a spark of undying celestial fire.',
     revealedByDefault: false
   },
   {
     id: 'narnia_crown',
-    name: 'Crown of Cair Paravel',
+    name: 'Laurel Crown of Zeus',
     icon: '👑',
     region: 'frozen_spire',
     x: 630, y: 530,
-    method: 'braziers', // Light all 3 Frozen Spire braziers with the Warm Lantern
+    method: 'braziers',
     requiresTool: 'lantern',
-    clue: 'Locked in the Frozen Spire courtyard! Use Mr. Beaver’s Warm Lantern to light all 3 Crystal Braziers.',
-    story: 'A golden circlet forged with emerald leaves, worn by the High Explorers of Narnia.',
+    clue: 'Locked in the Citadel of Boreas! Use Prometheus’s Flame to light all 3 Frozen Temple Braziers.',
+    story: 'A radiant wreath of golden olive leaves crowned upon the greatest heroes of Ancient Greece.',
     revealedByDefault: false
   },
   {
     id: 'dawn_compass',
-    name: 'Starlight Compass',
+    name: 'Golden Fleece Compass',
     icon: '🧭',
     region: 'cair_paravel',
     x: 3165, y: 690,
     method: 'dig',
     requiresTool: 'shovel',
-    clue: 'Buried in the golden beach sands north of Castle Cair Paravel beneath the twin sea palms!',
-    story: 'Captain Caspian’s enchanted compass that always points toward the next grand adventure.',
+    clue: 'Buried in the golden beach sands north of the Acropolis of Iolcus beneath the twin Aegean palms!',
+    story: 'An enchanted compass woven with threads of the Golden Fleece that guides the Argo through the Clashing Rocks.',
     revealedByDefault: false
   }
 ];
@@ -526,151 +526,153 @@ export const ACORNS = [
   { id: 'a20', x: 3090, y: 2330 }
 ];
 
-// Mainland Collectible Lair Keys (find keys to unlock Dragon Lairs!)
+// Mainland Collectible Lair Keys (IDs kept intact for 100% save compatibility!)
 export const MAINLAND_KEYS = [
-  { id: 'key_frost', name: 'Frost Lair Key', color: '#38bdf8', x: 640, y: 1525, region: 'lantern_waste' },
-  { id: 'key_emerald', name: 'Emerald Lair Key', color: '#22c55e', x: 2375, y: 390, region: 'whispering_woods' },
-  { id: 'key_sunstone', name: 'Sunstone Lair Key', color: '#f59e0b', x: 2560, y: 2130, region: 'beruna_fords' },
-  { id: 'key_royal', name: 'Royal Dragon Key', color: '#c084fc', x: 3060, y: 880, region: 'cair_paravel' }
+  { id: 'key_frost', name: 'Boreas Ice Key', color: '#38bdf8', x: 640, y: 1525, region: 'lantern_waste' },
+  { id: 'key_emerald', name: 'Artemis Grove Key', color: '#22c55e', x: 2375, y: 390, region: 'whispering_woods' },
+  { id: 'key_sunstone', name: 'Apollo Sun Key', color: '#f59e0b', x: 2560, y: 2130, region: 'beruna_fords' },
+  { id: 'key_royal', name: 'Olympian Vault Key', color: '#c084fc', x: 3060, y: 880, region: 'cair_paravel' }
 ];
 
-// Mainland Locked Dragon Lairs (unlock with Keys to awaken & battle Dragons for big Acorn & Loot rewards!)
+// Mainland Locked Monster Lairs (IDs kept intact for 100% save compatibility!)
 export const MAINLAND_LAIRS = [
   {
     id: 'lair_frost',
-    name: 'Frostfang Dragon Lair',
+    name: 'Boreas Ice-Drakon Lair',
     keysRequired: 1,
     x: 630, y: 825,
     dragon: {
       id: 'dragon_frostfang',
-      name: 'Frostfang the Ice Wyrm',
+      name: 'Boreas Ice-Drakon',
       element: 'frost',
-      maxHp: 8,
-      speed: 118,
-      fireRate: 2.3,
+      maxHp: 9,
+      speed: 122,
+      fireRate: 2.1,
       acornReward: 5,
       homeX: 630, homeY: 790
     },
-    hoardName: 'Heart of Eternal Ice',
+    hoardName: 'Crystal of the North Wind',
     hoardIcon: '❄️'
   },
   {
     id: 'lair_emerald',
-    name: 'Briarwing Forest Lair',
+    name: 'Lernaean Hydra Lair',
     keysRequired: 1,
     x: 2825, y: 865,
     dragon: {
       id: 'dragon_briarwing',
-      name: 'Briarwing the Emerald Drake',
+      name: 'Lernaean Hydra-Drake',
       element: 'emerald',
-      maxHp: 10,
-      speed: 132,
-      fireRate: 2.0,
+      maxHp: 11,
+      speed: 134,
+      fireRate: 1.9,
       acornReward: 6,
       homeX: 2825, homeY: 840
     },
-    hoardName: 'Emerald Dragon Fang',
+    hoardName: 'Venom Fang of Lerna',
     hoardIcon: '🐉'
   },
   {
     id: 'lair_elder',
-    name: 'Vault of the Crimson Elder',
+    name: 'Cavern of the Pythian Drakon',
     keysRequired: 2,
     x: 2145, y: 2180,
     dragon: {
       id: 'dragon_elder',
-      name: 'Ignis the Elder Dragon',
+      name: 'Pythian Elder Drakon',
       element: 'fire',
-      maxHp: 16,
-      speed: 138,
-      fireRate: 1.65,
+      maxHp: 18,
+      speed: 142,
+      fireRate: 1.55,
       spreadShot: true,
+      dashAttack: true,
+      ringAttack: true,
       acornReward: 10,
       homeX: 2145, homeY: 2140
     },
-    hoardName: 'Crown of the Dragon King',
+    hoardName: 'Scepter of Delphi',
     hoardIcon: '🔥'
   }
 ];
 
-// Wild Roaming Mainland Dragons (keeps exploring exciting right away!)
+// Wild Roaming Greek Mythological Drakons
 export const WILD_DRAGONS = [
   {
     id: 'wild_lantern_drake',
-    name: 'Snowfire Whelp',
+    name: 'Olympus Frost-Drakon',
     element: 'frost',
-    maxHp: 5,
-    speed: 105,
-    fireRate: 2.6,
+    maxHp: 6,
+    speed: 108,
+    fireRate: 2.4,
     acornReward: 3,
     homeX: 900, homeY: 1245
   },
   {
     id: 'wild_beaver_drake',
-    name: 'River Ember Wyrm',
+    name: 'Colchian Ember-Drake',
     element: 'fire',
-    maxHp: 6,
-    speed: 115,
-    fireRate: 2.4,
+    maxHp: 7,
+    speed: 118,
+    fireRate: 2.2,
     acornReward: 4,
     homeX: 1995, homeY: 440
   },
   {
     id: 'wild_beruna_drake',
-    name: 'Ruins Storm Drake',
+    name: 'Mycenaean Storm-Wyrm',
     element: 'storm',
-    maxHp: 8,
-    speed: 126,
-    fireRate: 2.1,
+    maxHp: 9,
+    speed: 128,
+    fireRate: 1.95,
     acornReward: 5,
     homeX: 2740, homeY: 1475
   }
 ];
 
-// Acorn Battle Skill Tree (spend Golden Star Acorns to power up!)
+// Olympian Battle Blessings / Skill Tree (IDs kept intact for 100% save compatibility!)
 export const SKILLS = [
   {
     id: 'starlight_bolt',
-    name: 'Starlight Bolt',
-    icon: '✨',
+    name: "Zeus's Thunderbolt",
+    icon: '⚡',
     hotkey: '1',
     cost: 3,
     maxLevel: 1,
     cooldown: 1.6,
-    desc: 'Press [1] to fire a homing golden Starlight Bolt that blasts dragons from afar!'
+    desc: 'Press [1] to hurl a homing Thunderbolt of Zeus that blasts Drakons & Sea Serpents from afar!'
   },
   {
     id: 'aslan_shield',
-    name: "Aslan's Golden Shield",
+    name: "Athena's Aegis Shield",
     icon: '🛡️',
     hotkey: '2',
     cost: 4,
     maxLevel: 1,
     cooldown: 9.0,
-    desc: 'Press [2] to wrap yourself in a 5-second Golden Shield that blocks & reflects dragon fireballs!'
+    desc: 'Press [2] to raise Athena’s 5-second Golden Aegis that blocks & reflects enemy fireballs!'
   },
   {
     id: 'whirlwind_slash',
-    name: 'Whirlwind Spin Slash',
+    name: "Poseidon's Maelstrom",
     icon: '🌪️',
     hotkey: '3',
     cost: 5,
     maxLevel: 1,
     cooldown: 5.5,
-    desc: 'Press [3] to unleash a giant 360° golden sword hurricane that crushes dragons & destroys fireballs!'
+    desc: 'Press [3] to unleash a giant 360° sword cyclone that crushes nearby monsters & clears projectiles!'
   },
   {
     id: 'dragon_blade',
-    name: 'Dragon-Slayer Blade',
+    name: 'Blade of Achilles',
     icon: '⚔️',
     hotkey: 'Passive',
     cost: 5,
     maxLevel: 3,
-    desc: 'Permanently boosts your Sword & Starlight Bolt damage (+1 attack power per level)!'
+    desc: 'Permanently boosts your Greek Xiphos Sword & Thunderbolt damage (+1 attack power per level)!'
   },
   {
     id: 'heart_narnia',
-    name: 'Heart of Narnia',
+    name: 'Blessing of Heracles',
     icon: '❤️',
     hotkey: 'Passive',
     cost: 4,
@@ -679,33 +681,33 @@ export const SKILLS = [
   },
   {
     id: 'swift_boots',
-    name: 'Swift Explorer & Dash',
+    name: 'Winged Sandals of Hermes',
     icon: '💨',
     hotkey: 'Shift',
     cost: 5,
     maxLevel: 1,
     cooldown: 2.4,
-    desc: 'Walk & sail 25% faster, plus press [SHIFT] to dash safely past dragon fireballs & lava geysers!'
+    desc: 'Walk & sail 25% faster, plus press [SHIFT] to dash safely past fireballs & volcanic geysers!'
   },
   {
     id: 'starfall_meteor',
-    name: 'Starfall Meteor',
+    name: "Helios's Solar Meteor",
     icon: '☄️',
     hotkey: '4',
     cost: 7,
     maxLevel: 1,
     cooldown: 7.5,
-    desc: 'Press [4] to call down blazing Narnian star-meteors that deal HUGE damage to dragons & sea serpents!'
+    desc: 'Press [4] to call down blazing solar meteors from Helios’s chariot for HUGE area damage!'
   },
   {
     id: 'phoenix_heal',
-    name: 'Phoenix Fire-Flower Heal',
-    icon: '🌺',
+    name: 'Ambrosia Heal of Asclepius',
+    icon: '🏺',
     hotkey: '5',
     cost: 6,
     maxLevel: 1,
     cooldown: 14.0,
-    desc: 'Press [5] to channel Lucy’s fire-flower magic — restores +3 Hearts (and +1 Ship Hull at sea)!'
+    desc: 'Press [5] to drink divine Ambrosia — restores +3 Hearts (and +1 Argo Ship Hull at sea)!'
   }
 ];
 
@@ -824,7 +826,7 @@ export function getBlockingLockedIsland(x, y, time = 0, totalTreasures = 0) {
 // Find a walkable dry-land or pier spot near the Dawn Treader (only on unlocked islands!)
 export function findNearestLandingSpot(shipX, shipY, maxDist = 135, time = 0, totalTreasures = 0) {
   if (Math.hypot(shipX - 3355, shipY - 1848) <= maxDist + 35) {
-    return { x: 3325, y: 1848, label: 'Dawn Treader Pier' };
+    return { x: 3325, y: 1848, label: 'The Argo Pier' };
   }
 
   const nearby = getIslandsInRect(shipX - 580, shipY - 580, shipX + 580, shipY + 580, time);
@@ -847,7 +849,7 @@ export function findNearestLandingSpot(shipX, shipY, maxDist = 135, time = 0, to
         const inY = shipY + Math.sin(a) * (r + 16);
         const fx = !isInWater(inX, inY, time) ? inX : lx;
         const fy = !isInWater(inX, inY, time) ? inY : ly;
-        return { x: fx, y: fy, label: isl ? isl.name : 'Cair Paravel Shore', island: isl };
+        return { x: fx, y: fy, label: isl ? isl.name : 'Iolcus Shore', island: isl };
       }
     }
   }
@@ -876,7 +878,7 @@ export function getRegionAt(x, y, time = 0) {
       biome: isl.biome.id === 'glacier' ? 'snow' : isl.biome.id === 'mushroom' ? 'forest' : 'beach'
     };
   }
-  // Check Mainland Narnia regions
+  // Check Mainland Greece regions
   if (x >= 0 && x <= getShorelineX(Math.max(0, Math.min(WORLD_HEIGHT, y))) + 45 && y >= 0 && y <= WORLD_HEIGHT) {
     for (const r of REGIONS) {
       if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
@@ -884,11 +886,11 @@ export function getRegionAt(x, y, time = 0) {
       }
     }
   }
-  // Open Great Eastern Sea!
+  // Open Aegean Sea!
   return {
     id: 'eastern_sea',
-    name: 'Great Eastern Sea',
-    subtitle: 'Infinite Archipelago — Sail & Explore!',
+    name: 'The Aegean Sea',
+    subtitle: 'Beware the Clashing Rocks & Sea Serpents!',
     biome: 'sea'
   };
 }

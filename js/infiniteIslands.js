@@ -1,21 +1,21 @@
-// Infinite Procedural Archipelago Generator — Moving Islands, Drifting Skerries,
-// Treasure-Gated Grand Islands, Legendary Big Magic Narnia Islands, Ocean Whirlpools & Sea Serpents!
+// Infinite Procedural Aegean Archipelago Generator — The Clashing Rocks (Symplegades),
+// Drifting Isles, Relic-Gated Grand Islands, Legendary Big Magic Greek Islands, Charybdis Whirlpools & Sea Serpents!
 import { LEGENDARY_ISLANDS, hydrateLegendaryIslands, getLegendaryIslandRadiusAtAngle } from './legendaryIslands.js';
 
 hydrateLegendaryIslands();
 
 export const SECTOR_SIZE = 1380;
 
-// Patrolling Narnian Sea Serpents guarding the deep waters around the 5 Legendary Big Islands!
+// Patrolling Greek Mythic Sea Serpents guarding the deep waters around the 5 Legendary Big Islands!
 export const SEA_SERPENTS = [
-  { id: 'serpent_magician', name: 'Arcane Sea Serpent', element: 'storm', homeX: 4460, homeY: 1320, maxHp: 10, speed: 125, fireRate: 2.0, acornReward: 5 },
-  { id: 'serpent_dragon', name: 'Magma Sea Serpent', element: 'fire', homeX: 4520, homeY: 2290, maxHp: 12, speed: 132, fireRate: 1.85, acornReward: 6 },
-  { id: 'serpent_goldwater', name: 'Gilded Leviathan', element: 'emerald', homeX: 5280, homeY: 1620, maxHp: 14, speed: 136, fireRate: 1.75, acornReward: 7 },
-  { id: 'serpent_dark', name: 'Abyssal Shadow Serpent', element: 'storm', homeX: 5840, homeY: 1120, maxHp: 16, speed: 142, fireRate: 1.65, acornReward: 8 },
-  { id: 'serpent_ramandu', name: 'Celestial Sea Wyrm', element: 'frost', homeX: 6420, homeY: 1520, maxHp: 18, speed: 148, fireRate: 1.55, acornReward: 9 }
+  { id: 'serpent_magician', name: "Scylla's Tide-Serpent", element: 'storm', homeX: 4460, homeY: 1320, maxHp: 10, speed: 125, fireRate: 2.0, acornReward: 5 },
+  { id: 'serpent_dragon', name: 'Etna Magma-Serpent', element: 'fire', homeX: 4520, homeY: 2290, maxHp: 12, speed: 132, fireRate: 1.85, acornReward: 6 },
+  { id: 'serpent_goldwater', name: 'Gilded Cetus Leviathan', element: 'emerald', homeX: 5280, homeY: 1620, maxHp: 14, speed: 136, fireRate: 1.75, acornReward: 7 },
+  { id: 'serpent_dark', name: 'Stygian Abyssal Serpent', element: 'storm', homeX: 5840, homeY: 1120, maxHp: 16, speed: 142, fireRate: 1.65, acornReward: 8 },
+  { id: 'serpent_ramandu', name: "Poseidon's Celestial Wyrm", element: 'frost', homeX: 6420, homeY: 1520, maxHp: 18, speed: 148, fireRate: 1.55, acornReward: 9 }
 ];
 
-// Mainland Narnia occupies sectors (sx: 0..2, sy: 0..1)
+// Mainland Ancient Greece occupies sectors (sx: 0..2, sy: 0..1)
 export function isMainlandSector(sx, sy) {
   return sx >= 0 && sx <= 2 && sy >= 0 && sy <= 1;
 }
@@ -38,51 +38,51 @@ function mulberry32(seed) {
 }
 
 const NAME_PREFIXES = [
-  'Emerald', 'Starlight', 'Dragon', 'Silver', 'Golden', 'Aslan’s', 'Dawn', 'Sapphire',
-  'Whispering', 'Coral', 'Sunbeam', 'Crystal', 'Caspian’s', 'Mermaid', 'Lantern', 'Ruby',
-  'Misty', 'Breezy', 'Faun', 'Lionheart', 'Amber', 'Moonstone', 'Rainbow', 'Pearl'
+  'Aegean', 'Delos', 'Ithaca', 'Naxos', 'Olympian', 'Apollo’s', 'Athena’s', 'Poseidon’s',
+  'Crete', 'Pegasus', 'Samos', 'Rhodes', 'Spartan', 'Helios’s', 'Golden', 'Mycenaean',
+  'Siren', 'Delphi', 'Hermes’s', 'Artemis’s', 'Thera', 'Argonaut', 'Cyclades', 'Aphrodite’s'
 ];
 
 const NAME_SUFFIXES = [
-  'Isle', 'Atoll', 'Cay', 'Cove', 'Haven', 'Reef', 'Key', 'Island', 'Shoal', 'Sanctuary', 'Lagoon', 'Peak'
+  'Isle', 'Atoll', 'Cove', 'Haven', 'Reef', 'Acropolis', 'Island', 'Sanctuary', 'Lagoon', 'Peak', 'Shore', 'Citadel'
 ];
 
 const ISLAND_BIOMES = [
-  { id: 'tropical', label: 'Tropical Palm Isle', sandColor: '#f2d99b', grassColor: '#69b35a', mapColor: '#d9ebb8', treeKind: 'palm', decorKind: 'shell' },
-  { id: 'meadow', label: 'Starflower Isle', sandColor: '#ecd6a3', grassColor: '#82be68', mapColor: '#e2eec2', treeKind: 'golden_tree', decorKind: 'flower' },
-  { id: 'glacier', label: 'Frost Crystal Isle', sandColor: '#d6eaf5', grassColor: '#e4f2fa', mapColor: '#dcecf7', treeKind: 'snow_pine', decorKind: 'snow_tuft' },
-  { id: 'amber', label: 'Sunstone Ruins Isle', sandColor: '#ecc88d', grassColor: '#b9c96b', mapColor: '#f1dfb8', treeKind: 'oak', decorKind: 'flower' },
-  { id: 'mushroom', label: 'Lantern Mushroom Isle', sandColor: '#dcd2a6', grassColor: '#4c9473', mapColor: '#c3e2cf', treeKind: 'golden_tree', decorKind: 'mushroom' }
+  { id: 'tropical', label: 'Aegean Olive Isle', sandColor: '#f2d99b', grassColor: '#69b35a', mapColor: '#d9ebb8', treeKind: 'palm', decorKind: 'shell' },
+  { id: 'meadow', label: 'Laurel Meadow Isle', sandColor: '#ecd6a3', grassColor: '#82be68', mapColor: '#e2eec2', treeKind: 'golden_tree', decorKind: 'flower' },
+  { id: 'glacier', label: 'Boreas Marble Isle', sandColor: '#d6eaf5', grassColor: '#e4f2fa', mapColor: '#dcecf7', treeKind: 'snow_pine', decorKind: 'snow_tuft' },
+  { id: 'amber', label: 'Sunstone Temple Isle', sandColor: '#ecc88d', grassColor: '#b9c96b', mapColor: '#f1dfb8', treeKind: 'oak', decorKind: 'flower' },
+  { id: 'mushroom', label: 'Oracle Grove Isle', sandColor: '#dcd2a6', grassColor: '#4c9473', mapColor: '#c3e2cf', treeKind: 'golden_tree', decorKind: 'mushroom' }
 ];
 
 const ISLAND_TREASURE_NAMES = [
-  ['💎', 'Mermaid’s Sapphire', 'A glowing sea-blue gem sung into existence by the Sea People.'],
-  ['🏆', 'Golden Goblet of Galma', 'A royal chalice forged for feasts aboard the Dawn Treader.'],
-  ['🔱', 'Silver Sea-Trident', 'A miniature silver charm blessed with fair winds and calm seas.'],
-  ['💍', 'Ring of the Seven Lords', 'A shimmering gold band lost during Lord Bern’s eastern voyage.'],
-  ['🧿', 'Starlight Astrolabe', 'An enchanted brass navigator that reads constellations by day.'],
-  ['🐚', 'Whispering Conch', 'Hold it to your ear to hear Aslan’s gentle roar across the waves.'],
-  ['🗝️', 'Captain’s Golden Key', 'An ornate key carved with a leaping dragon prow.'],
-  ['🌟', 'Sunbeam Medallion', 'Warm to the touch, forged from golden rays at the Utter East.'],
-  ['🔮', 'Crystal Tide-Orb', 'Tiny sparkling ocean waves swirl forever inside this glass sphere.'],
-  ['👑', 'Coral Crownlet', 'Woven from rainbow coral and white pearls by friendly dolphins.'],
-  ['🪙', 'Chest of Narnian Lions', 'Gleaming golden coins stamped with the Great Lion’s crest!'],
-  ['🪶', 'Phoenix Sail-Feather', 'A radiant crimson feather that keeps explorer boots light and dry.']
+  ['💎', 'Nereid’s Sapphire', 'A glowing sea-blue gem blessed by the sea nymphs of the Aegean.'],
+  ['🏆', 'Golden Krater of Corinth', 'A royal Greek banquet vessel forged for heroes aboard The Argo.'],
+  ['🔱', 'Silver Trident Charm', 'A miniature silver trident blessed by Poseidon for fair winds and calm seas.'],
+  ['💍', 'Signet of King Minos', 'A gleaming gold ring from the ancient labyrinth of Crete.'],
+  ['🧿', 'Antikythera Star-Dial', 'An enchanted bronze Greek navigator that reads constellations by day.'],
+  ['🐚', 'Triton’s Conch Horn', 'Hold it to your ear to hear Triton’s mighty horn calm the ocean waves.'],
+  ['🗝️', 'Argonaut’s Bronze Key', 'An ornate key carved with the prow of The Argo.'],
+  ['🌟', 'Helios Sun Medallion', 'Warm to the touch, forged from golden rays of Apollo’s chariot.'],
+  ['🔮', 'Oracle’s Crystal Sphere', 'Tiny sparkling prophecies swirl forever inside this Delphic orb.'],
+  ['👑', 'Laurel Crown of Victory', 'Woven from golden olive and laurel leaves for Olympic champions.'],
+  ['🪙', 'Chest of Owl Drachmas', 'Gleaming Athenian gold coins stamped with Athena’s wise owl!'],
+  ['🪶', 'Pegasus Wing-Feather', 'A radiant white feather from the winged horse of Mount Olympus.']
 ];
 
 const ISLAND_FRIENDS = [
-  { name: 'Captain Barnacle', title: 'Friendly Sea Otter', sprite: 'beaver' },
-  { name: 'Pip the Scout', title: 'Island Mouse', sprite: 'mouse' },
-  { name: 'Old Mossback', title: 'Wise Island Badger', sprite: 'badger' },
-  { name: 'Starwind', title: 'Island Faun', sprite: 'faun' }
+  { name: 'Captain Glaucus', title: 'Aegean Sea Pilot', sprite: 'beaver' },
+  { name: 'Tiphys the Helmsman', title: 'Argonaut Navigator', sprite: 'mouse' },
+  { name: 'Old Nestor', title: 'Wise Greek Elder', sprite: 'badger' },
+  { name: 'Silenus', title: 'Island Satyr', sprite: 'faun' }
 ];
 
-// Treasure Milestones required to break the magical sea barrier around bigger islands!
+// Relic Milestones required to break Poseidon's sea barrier around bigger islands!
 export const SIZE_TIERS = {
   small: { label: 'Small Isle', requiredTreasures: 0, minR: 215, maxR: 265, badge: '' },
-  medium: { label: 'Medium Island', requiredTreasures: 2, minR: 295, maxR: 350, badge: '🔒 2 Treasures' },
-  grand: { label: 'Grand Fortress Isle', requiredTreasures: 5, minR: 375, maxR: 435, badge: '🔒 5 Treasures' },
-  mythic: { label: 'Mythic Titan Isle', requiredTreasures: 9, minR: 445, maxR: 495, badge: '🔒 9 Treasures' }
+  medium: { label: 'Medium Island', requiredTreasures: 2, minR: 295, maxR: 350, badge: '🔒 2 Relics' },
+  grand: { label: 'Grand Acropolis Isle', requiredTreasures: 5, minR: 375, maxR: 435, badge: '🔒 5 Relics' },
+  mythic: { label: 'Mythic Titan Isle', requiredTreasures: 9, minR: 445, maxR: 495, badge: '🔒 9 Relics' }
 };
 
 const sectorCache = new Map();
@@ -207,7 +207,7 @@ export function getIslandInSector(sx, sy, time = 0) {
     ? ISLAND_BIOMES[0]
     : ISLAND_BIOMES[Math.floor(rand() * ISLAND_BIOMES.length)];
 
-  const prefix = isStarterIsland ? 'Lone Starlight' : NAME_PREFIXES[Math.floor(rand() * NAME_PREFIXES.length)];
+  const prefix = isStarterIsland ? 'Delos Starlight' : NAME_PREFIXES[Math.floor(rand() * NAME_PREFIXES.length)];
   const suffix = isStarterIsland ? 'Isle' : NAME_SUFFIXES[Math.floor(rand() * NAME_SUFFIXES.length)];
   const name = `${prefix} ${suffix}`;
   const harmonics = [rand() * Math.PI * 2, rand() * Math.PI * 2, rand() * Math.PI * 2];
@@ -309,10 +309,10 @@ export function getIslandInSector(sx, sy, time = 0) {
     const elements = biome.id === 'glacier' ? ['frost'] : biome.id === 'mushroom' ? ['emerald', 'storm'] : ['fire', 'storm', 'emerald'];
     const element = elements[Math.floor(rand() * elements.length)];
     const dragonTitles = {
-      fire: ['Emberclaw', 'Cinderwing', 'Blazefang', 'Pyroscale'],
-      frost: ['Glaciermaw', 'Snowfang', 'Rimewing', 'Icecrest'],
-      emerald: ['Thornback', 'Jadewing', 'Mossfang', 'Sylvanscale'],
-      storm: ['Tempestwing', 'Boltscale', 'Thunderclaw', 'Skywyrm']
+      fire: ['Colchian Drakon', 'Etna Pyro-Wyrm', 'Chimaera Flame', 'Typhon-Spawn'],
+      frost: ['Boreas Ice-Drakon', 'Thracian Frost-Wyrm', 'Hyperborean Drake', 'Rime-Hydra'],
+      emerald: ['Lernaean Hydra', 'Nemean Wyrm', 'Gorgon-Scale', 'Cretan Drakon'],
+      storm: ['Aegean Storm-Wyrm', 'Olympus Bolt-Drakon', 'Thunder Chimaera', 'Harpy-Drake']
     };
     const dNames = dragonTitles[element];
     const dName = `${dNames[Math.floor(rand() * dNames.length)]} (Lv.${dangerLevel})`;
@@ -321,7 +321,7 @@ export function getIslandInSector(sx, sy, time = 0) {
     island.lair = {
       id: `${island.id}_lair`,
       islandId: island.id,
-      name: `${name} Dragon Lair`,
+      name: `${name} Monster Lair`,
       keysRequired,
       x: lx,
       y: ly,
@@ -468,10 +468,10 @@ export function getSeaSerpentsInSector(sx, sy) {
   const count = sx === 3 && sy === 1 ? 3 : 2 + (rand() < 0.65 ? 1 : 0);
 
   const types = [
-    { element: 'emerald', names: ['Tide-Fang Serpent', 'Reef Viper', 'Sea Hydra', 'Emerald Leviathan'] },
-    { element: 'frost', names: ['Glacier Sea-Wyrm', 'Frost Serpent', 'Rime Leviathan', 'Ice-Crest Coil'] },
-    { element: 'storm', names: ['Tempest Sea-Serpent', 'Bolt-Fin Wyrm', 'Abyssal Serpent', 'Thunder Coil'] },
-    { element: 'fire', names: ['Magma Sea-Serpent', 'Volcanic Wyrm', 'Scalding Drake', 'Ember Leviathan'] }
+    { element: 'emerald', names: ['Lernaean Sea-Hydra', 'Cetus Reef-Serpent', 'Aegean Sea-Viper', 'Triton Coil-Wyrm'] },
+    { element: 'frost', names: ['Boreas Sea-Wyrm', 'Northern Cetus', 'Frost-Crest Serpent', 'Thracian Leviathan'] },
+    { element: 'storm', names: ["Scylla's Storm-Serpent", "Poseidon's Bolt-Wyrm", 'Abyssal Kraken-Coil', 'Cyclades Sea-Serpent'] },
+    { element: 'fire', names: ['Etna Magma-Serpent', 'Volcanic Cetus', 'Typhon Sea-Drake', 'Ember Leviathan'] }
   ];
 
   for (let i = 0; i < count; i++) {
@@ -564,13 +564,13 @@ export function getSeaHazardsInSector(sx, sy) {
   const movers = [];
   const whirlpools = [];
 
-  // Place a signature "Clashing Moving-Isles" pair in the channel entering this sector!
-  // For the starter sea lane (sx=3, sy=1), put a very visible, lively moving pair right between Cair Paravel & Lone Starlight Isle!
+  // Place a signature pair of THE CLASHING ROCKS (Symplegades) in the channel entering this sector!
+  // For the starter sea lane (sx=3, sy=1), put the iconic Symplegades Clashing Rocks right outside The Argo Pier!
   const isStarterChannel = sx === 3 && sy === 1;
   const pairCx = isStarterChannel ? 3725 : sx * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
   const pairCy = isStarterChannel ? 1845 : sy * SECTOR_SIZE + 260 + rand() * (SECTOR_SIZE - 520);
 
-  // Avoid spawning moving mini-islands or whirlpools on top of our 5 Legendary Big Islands!
+  // Avoid spawning Clashing Rocks or whirlpools on top of our 5 Legendary Big Greek Islands!
   const overlapsLegendary = (px, py, pad = 210) =>
     LEGENDARY_ISLANDS.some(leg => Math.hypot(px - leg.cx, py - leg.cy) < leg.maxRadius + pad);
 
@@ -585,13 +585,15 @@ export function getSeaHazardsInSector(sx, sy) {
     const phase = isStarterChannel ? 0.6 : rand() * Math.PI * 2;
     const radiusA = isStarterChannel ? 74 : 68 + rand() * 28;
     const radiusB = isStarterChannel ? 74 : 68 + rand() * 28;
-    // Gap oscillates from wide open (~270px gap) down to tight crush (~8px gap — traps & crushes the Dawn Treader!)
+    // Gap oscillates from wide open (~280px gap) down to tight crush (~8px gap — crushes The Argo!)
     const minSep = radiusA + radiusB + 8;
     const maxSep = radiusA + radiusB + 280;
 
     movers.push({
       id: `mv_${sx}_${sy}_a`,
       pairId: `pair_${sx}_${sy}`,
+      isClashingRock: true,
+      isStarterClashing: isStarterChannel,
       cx: pairCx,
       cy: pairCy,
       axisAngle,
@@ -601,8 +603,8 @@ export function getSeaHazardsInSector(sx, sy) {
       speed,
       phase,
       radius: radiusA,
-      color: '#69b35a',
-      sand: '#f2d99b',
+      color: '#475569',
+      sand: '#94a3b8',
       x: pairCx,
       y: pairCy,
       vx: 0,
@@ -611,6 +613,8 @@ export function getSeaHazardsInSector(sx, sy) {
     movers.push({
       id: `mv_${sx}_${sy}_b`,
       pairId: `pair_${sx}_${sy}`,
+      isClashingRock: true,
+      isStarterClashing: isStarterChannel,
       cx: pairCx,
       cy: pairCy,
       axisAngle,
@@ -620,8 +624,8 @@ export function getSeaHazardsInSector(sx, sy) {
       speed,
       phase,
       radius: radiusB,
-      color: '#5fa454',
-      sand: '#f2d99b',
+      color: '#3f4b5b',
+      sand: '#94a3b8',
       x: pairCx,
       y: pairCy,
       vx: 0,

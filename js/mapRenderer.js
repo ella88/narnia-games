@@ -313,9 +313,25 @@ export class MapRenderer {
       ctx.drawImage(this.baseCanvas, dx, dy, dw, dh);
     }
 
-    // 2.5 Moving Smaller Islands ("Clashing Skerries") & Ocean Whirlpools live on the Sea Chart!
+    // 2.5 The Clashing Rocks (Symplegades) & Charybdis Whirlpools live on the Aegean Sea Chart!
     const totalTreasures = state.collectedTreasures.length + state.collectedIslandTreasures.length;
     const hazards = getSeaHazardsInRect(minX, minY, maxX, maxY, time);
+
+    // Vintage Aegean Sea cartography title
+    if (!isMini && zoom >= 0.1) {
+      const seaLabelX = toX(4300);
+      const seaLabelY = toY(1380);
+      if (seaLabelX > -200 && seaLabelX < W + 200 && seaLabelY > -100 && seaLabelY < H + 100) {
+        ctx.save();
+        ctx.font = 'italic bold 22px Georgia, serif';
+        ctx.fillStyle = 'rgba(38, 69, 86, 0.42)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('T H E   A E G E A N   S E A', seaLabelX, seaLabelY);
+        ctx.restore();
+      }
+    }
+
     for (const wp of hazards.whirlpools) {
       const wx = toX(wp.x);
       const wy = toY(wp.y);
@@ -331,17 +347,43 @@ export class MapRenderer {
       ctx.fillText('🌀', wx, wy);
       ctx.restore();
     }
+    const labeledPairs = new Set();
     for (const m of hazards.movers) {
       const mx = toX(m.x);
       const my = toY(m.y);
+      const mr = Math.max(4.5, m.radius * zoom);
       ctx.save();
-      ctx.fillStyle = m.closing ? '#fca5a5' : '#cbd5e1';
-      ctx.strokeStyle = m.closing ? '#b91c1c' : '#475569';
-      ctx.lineWidth = isMini ? 1.5 : 2;
+      // Jagged basalt rock silhouette on the sea chart!
+      ctx.fillStyle = m.closing ? '#fca5a5' : '#64748b';
+      ctx.strokeStyle = m.closing ? '#b91c1c' : '#1e293b';
+      ctx.lineWidth = isMini ? 1.6 : 2.2;
       ctx.beginPath();
-      ctx.arc(mx, my, Math.max(4, m.radius * zoom), 0, Math.PI * 2);
+      for (let i = 0; i <= 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const r = mr * (i % 2 === 0 ? 1.08 : 0.78);
+        const px = mx + Math.cos(a) * r;
+        const py = my + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
+
+      if (!isMini && m.isStarterClashing && zoom >= 0.14 && !labeledPairs.has(m.pairId)) {
+        labeledPairs.add(m.pairId);
+        const lx = toX(m.cx);
+        const ly = toY(m.cy) + 26;
+        ctx.font = 'bold 10.5px Georgia, serif';
+        const lbl = '🪨 Clashing Rocks';
+        const tw = ctx.measureText(lbl).width;
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+        ctx.fillRect(lx - tw / 2 - 4, ly - 7, tw + 8, 14);
+        ctx.fillStyle = '#fde047';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, lx, ly);
+      }
       ctx.restore();
     }
 
@@ -787,13 +829,13 @@ export class MapRenderer {
       ctx.restore();
     }
 
-    // Dawn Treader Ship Icon (always visible on chart so you never lose your boat!)
+    // The Argo Ship Icon (always visible on chart so you never lose your trireme!)
     {
       const sx = toX(state.ship.x);
       const sy = toY(state.ship.y);
       if (sx > -24 && sx < W + 24 && sy > -24 && sy < H + 24) {
         ctx.save();
-        ctx.fillStyle = '#7e22ce';
+        ctx.fillStyle = '#1d4ed8';
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2.2;
         ctx.beginPath();

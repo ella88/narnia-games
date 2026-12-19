@@ -1,15 +1,15 @@
-// 5 Handcrafted Iconic BIG Narnia Magic Islands in the Great Eastern Sea!
-// Inspired by The Voyage of the Dawn Treader — each with unique Narnian Magic, puzzles, and boss battles!
+// 5 Handcrafted Iconic BIG Greek Mythology Magic Islands in the Aegean Sea!
+// Inspired by the Odyssey & Argonauts — each with unique Olympian Magic, puzzles, and mythic boss battles!
 
 export const LEGENDARY_ISLANDS = [
   {
     id: 'leg_magician',
-    name: "Magician's Island",
-    subtitle: "Coriakin's Arcane Isle • Portal & Rune Magic",
+    name: "Circe's Island (Aeaea)",
+    subtitle: "Sorceress's Arcane Isle • Mirror Portals & Spell Runes",
     icon: '🔮',
     requiredTreasures: 2,
-    sizeLabel: 'Legendary Magic Isle',
-    biome: { id: 'mushroom', label: 'Arcane Star-Glade', sandColor: '#e8d7b0', grassColor: '#568d79', mapColor: '#c7e3dc' },
+    sizeLabel: 'Mythic Magic Isle',
+    biome: { id: 'mushroom', label: 'Enchanted Aeaea Glade', sandColor: '#e8d7b0', grassColor: '#568d79', mapColor: '#c7e3dc' },
     cx: 4960,
     cy: 860,
     baseRadius: 430,
@@ -20,7 +20,7 @@ export const LEGENDARY_ISLANDS = [
     dockAngle: Math.PI * 0.92,
     dock: { x: 4510, y: 965, landX: 4575, landY: 948, seaX: 4418, seaY: 988, angle: Math.PI * 0.92 },
     portals: [
-      { id: 'mp_a', x: 4720, y: 920, targetX: 5165, targetY: 750, color: '#38bdf8', label: 'Blue Mirror Portal' },
+      { id: 'mp_a', x: 4720, y: 920, targetX: 5165, targetY: 750, color: '#38bdf8', label: 'Aegean Mirror Portal' },
       { id: 'mp_b', x: 5165, y: 750, targetX: 4720, targetY: 920, color: '#a855f7', label: 'Return Mirror Portal' }
     ],
     magicRunes: [
@@ -28,17 +28,17 @@ export const LEGENDARY_ISLANDS = [
       { id: 'mr_2', x: 5060, y: 1040, color: '#c084fc', label: 'Rune II' },
       { id: 'mr_3', x: 5190, y: 890, color: '#fde047', label: 'Rune III' }
     ],
-    key: { id: 'leg_magician_key', name: "Coriakin's Arcane Key", color: '#c084fc', x: 5230, y: 690 },
+    key: { id: 'leg_magician_key', name: "Circe's Arcane Key", color: '#c084fc', x: 5230, y: 690 },
     lair: {
       id: 'leg_magician_lair',
       islandId: 'leg_magician',
-      name: "Coriakin's Storm Vault",
+      name: "Sanctum of the Chimaera",
       keysRequired: 1,
       x: 4970,
       y: 830,
       dragon: {
         id: 'dragon_coriakin_wyrm',
-        name: 'Aetherwing the Arcane Wyrm',
+        name: 'Chimaera of Aeaea',
         element: 'storm',
         maxHp: 16,
         speed: 142,
@@ -56,21 +56,21 @@ export const LEGENDARY_ISLANDS = [
       {
         id: 'leg_magician_tr_1',
         islandId: 'leg_magician',
-        name: "Coriakin's Spellbook",
+        name: "Circe's Spellbook",
         icon: '📖',
         method: 'chest',
         requiresRunes: true,
-        story: 'Illuminated with living star-ink that reveals invisible Dufflepuds and hidden secrets!',
+        story: 'Scrolls of shimmering Olympian magic that undo enchantments and reveal hidden sea-paths!',
         x: 5040,
         y: 650
       },
       {
         id: 'leg_magician_tr_2',
         islandId: 'leg_magician',
-        name: 'Orb of Shifting Mirrors',
+        name: 'Moly Herb Crystal',
         icon: '🔮',
         method: 'dig',
-        story: 'A crystal sphere that shimmers with reflections of faraway Narnian skies.',
+        story: 'Hermes’s sacred protective charm that shields Greek heroes from Circe’s spells.',
         x: 4780,
         y: 1080
       }
@@ -85,22 +85,22 @@ export const LEGENDARY_ISLANDS = [
     ],
     npc: {
       id: 'npc_coriakin',
-      name: 'Coriakin',
-      title: 'Star Magician',
+      name: 'Circe',
+      title: 'Sorceress of Aeaea',
       sprite: 'centaur',
       x: 4655,
       y: 935,
-      legendaryHint: 'Step into my glowing Mirror Portals to warp across the isle, activate all 3 Arcane Runes to unlock my Spellbook, and beware Aetherwing’s teleport lightning!'
+      legendaryHint: 'Step into my glowing Mirror Portals to warp across Aeaea, activate all 3 Spell Runes to unlock my Spellbook, and beware the Chimaera’s teleport lightning!'
     }
   },
   {
     id: 'leg_dragon_isle',
-    name: 'Dragon Island',
-    subtitle: "Eustace's Hoard Peak • Lava Geysers & Twin Dragons",
+    name: 'Mount Etna (Volcano Isle)',
+    subtitle: "Forge of Typhon • Lava Geysers & Twin Drakons",
     icon: '🔥',
     requiredTreasures: 3,
-    sizeLabel: 'Legendary Dragon Isle',
-    biome: { id: 'amber', label: 'Volcanic Hoard Cliffs', sandColor: '#e6b87c', grassColor: '#9b7c4f', mapColor: '#f0cfa4' },
+    sizeLabel: 'Legendary Volcano Isle',
+    biome: { id: 'amber', label: 'Volcanic Forge Cliffs', sandColor: '#e6b87c', grassColor: '#9b7c4f', mapColor: '#f0cfa4' },
     cx: 5040,
     cy: 2660,
     baseRadius: 455,
@@ -118,17 +118,17 @@ export const LEGENDARY_ISLANDS = [
       { x: 5260, y: 2760, period: 3.2, offset: 0.5, radius: 50 }
     ],
     key: { id: 'leg_dragon_key_1', name: 'Obsidian Flame Key', color: '#f97316', x: 4820, y: 2370 },
-    extraKey: { id: 'leg_dragon_key_2', name: 'Ruby Hoard Key', color: '#ef4444', x: 5280, y: 2890 },
+    extraKey: { id: 'leg_dragon_key_2', name: 'Typhon Ruby Key', color: '#ef4444', x: 5280, y: 2890 },
     lair: {
       id: 'leg_dragon_lair',
       islandId: 'leg_dragon_isle',
-      name: 'Twin-Dragon Obsidian Citadel',
+      name: 'Twin-Drakon Volcanic Citadel',
       keysRequired: 2,
       x: 5080,
       y: 2630,
       dragon: {
         id: 'dragon_emberjaw',
-        name: 'Emberjaw the Crimson Tyrant',
+        name: "Typhon's Emberjaw",
         element: 'fire',
         maxHp: 18,
         speed: 145,
@@ -142,7 +142,7 @@ export const LEGENDARY_ISLANDS = [
       },
       twinDragon: {
         id: 'dragon_cinderwing',
-        name: 'Cinderwing the Flame Twin',
+        name: 'Pyrodrakon the Flame Twin',
         element: 'fire',
         maxHp: 13,
         speed: 152,
@@ -158,20 +158,20 @@ export const LEGENDARY_ISLANDS = [
       {
         id: 'leg_dragon_tr_1',
         islandId: 'leg_dragon_isle',
-        name: 'Dragon-Gold Armring',
+        name: 'Golden Fleece Armband',
         icon: '💍',
         method: 'chest',
-        story: 'Lord Octesian’s gleaming golden armring — thankfully lifted free of any dragon curse!',
+        story: 'A gleaming Colchian armring forged beside the fire-breathing bulls of Aeetes!',
         x: 5290,
         y: 2510
       },
       {
         id: 'leg_dragon_tr_2',
         islandId: 'leg_dragon_isle',
-        name: 'Heartfire Ruby',
+        name: 'Heartfire Ruby of Etna',
         icon: '💎',
         method: 'dig',
-        story: 'A blazing gem born in the volcanic peaks of Dragon Island.',
+        story: 'A blazing gem hammered in the deep volcano forge beneath Mount Etna.',
         x: 4870,
         y: 2945
       }
@@ -187,22 +187,22 @@ export const LEGENDARY_ISLANDS = [
     ],
     npc: {
       id: 'npc_eustace_scout',
-      name: 'Drinian',
-      title: 'Captain of the Dawn Treader',
+      name: 'Orpheus',
+      title: 'Argonaut Bard',
       sprite: 'faun',
       x: 4700,
       y: 2610,
-      legendaryHint: 'Watch your boots! Volcanic fire geysers erupt across this island — find BOTH flame keys to unlock the Obsidian Citadel and battle the TWIN DRAGONS!'
+      legendaryHint: 'Watch your sandals! Volcanic fire geysers erupt across Mount Etna — find BOTH flame keys to unlock the Volcanic Citadel and battle the TWIN DRAKONS!'
     }
   },
   {
     id: 'leg_goldwater',
-    name: 'Goldwater Island',
-    subtitle: 'Deathwater Tarn • Midas Pool & Sun-Pillar Magic',
+    name: 'Island of King Midas',
+    subtitle: 'Golden River Pactolus • Midas Pool & Helios Sun Pillars',
     icon: '🌊',
     requiredTreasures: 4,
-    sizeLabel: 'Legendary Magic Isle',
-    biome: { id: 'meadow', label: 'Gilded Alpine Valley', sandColor: '#f5dc93', grassColor: '#76b865', mapColor: '#f5e7ad' },
+    sizeLabel: 'Mythic Gold Isle',
+    biome: { id: 'meadow', label: 'Gilded Pactolus Valley', sandColor: '#f5dc93', grassColor: '#76b865', mapColor: '#f5e7ad' },
     cx: 5900,
     cy: 1750,
     baseRadius: 455,
@@ -214,21 +214,21 @@ export const LEGENDARY_ISLANDS = [
     dock: { x: 5422, y: 1750, landX: 5492, landY: 1750, seaX: 5330, seaY: 1750, angle: Math.PI },
     goldPool: { x: 5900, y: 1750, radius: 135 },
     sunPillars: [
-      { id: 'sp_1', x: 5720, y: 1580, label: 'West Sun Pillar' },
-      { id: 'sp_2', x: 6080, y: 1580, label: 'East Sun Pillar' },
-      { id: 'sp_3', x: 5900, y: 1965, label: 'South Sun Pillar' }
+      { id: 'sp_1', x: 5720, y: 1580, label: 'West Helios Pillar' },
+      { id: 'sp_2', x: 6080, y: 1580, label: 'East Helios Pillar' },
+      { id: 'sp_3', x: 5900, y: 1965, label: 'South Helios Pillar' }
     ],
-    key: { id: 'leg_gold_key', name: 'Gilded Tarn Key', color: '#facc15', x: 6200, y: 1740 },
+    key: { id: 'leg_gold_key', name: 'Midas Golden Key', color: '#facc15', x: 6200, y: 1740 },
     lair: {
       id: 'leg_gold_lair',
       islandId: 'leg_goldwater',
-      name: 'Vault of the Golden Wyrm',
+      name: 'Vault of Ladon the Golden Drakon',
       keysRequired: 1,
       x: 6100,
       y: 1900,
       dragon: {
         id: 'dragon_aurum',
-        name: 'Aurum the Gilded Wyrm',
+        name: 'Ladon the Golden Drakon',
         element: 'emerald',
         maxHp: 20,
         speed: 148,
@@ -245,21 +245,21 @@ export const LEGENDARY_ISLANDS = [
       {
         id: 'leg_gold_tr_1',
         islandId: 'leg_goldwater',
-        name: 'Chalice of Goldwater',
+        name: 'Chalice of King Midas',
         icon: '🏆',
         method: 'chest',
         requiresSunPillars: true,
-        story: 'Unlocked by striking all 3 enchanted Sun Pillars before their golden light fades!',
+        story: 'Unlocked by striking all 3 enchanted Helios Sun Pillars before their golden rays fade!',
         x: 5900,
         y: 1505
       },
       {
         id: 'leg_gold_tr_2',
         islandId: 'leg_goldwater',
-        name: 'Crown of Pure Sun-Gold',
+        name: 'Diadem of Helios',
         icon: '👑',
         method: 'dig',
-        story: 'Forged from sunlight trapped above the cliffs of Goldwater Island.',
+        story: 'Forged from pure sunlight shimmering over the golden river Pactolus.',
         x: 5690,
         y: 1990
       }
@@ -274,22 +274,22 @@ export const LEGENDARY_ISLANDS = [
     ],
     npc: {
       id: 'npc_gold_otter',
-      name: 'Lord Restimar’s Otter',
-      title: 'Guardian of the Tarn',
+      name: "King Midas's Herald",
+      title: 'Keeper of the Golden Pool',
       sprite: 'beaver',
       x: 5575,
       y: 1735,
-      legendaryHint: 'Careful! The Golden Pool in the center slows your boots with Midas magic! Strike all 3 Sun Pillars with your Sword [F] or Bolt [1] quickly to unlock the Chalice of Goldwater!'
+      legendaryHint: 'Careful! The Golden Pool in the center slows your feet with Midas magic! Strike all 3 Helios Sun Pillars with your Sword [F] or Thunderbolt [1] quickly to unlock the Chalice of King Midas!'
     }
   },
   {
     id: 'leg_dark_island',
-    name: 'The Dark Island',
-    subtitle: 'Isle of Living Shadows • Light 4 Starlight Beacons!',
+    name: 'Isle of Tartarus',
+    subtitle: 'Shadow Realm of Hades • Light 4 Stygian Starlight Beacons!',
     icon: '🌑',
     requiredTreasures: 6,
-    sizeLabel: 'Legendary Shadow Isle',
-    biome: { id: 'glacier', label: 'Shadow Mist Crags', sandColor: '#6d7187', grassColor: '#363952', mapColor: '#8d8ca8' },
+    sizeLabel: 'Mythic Shadow Isle',
+    biome: { id: 'glacier', label: 'Stygian Shadow Crags', sandColor: '#6d7187', grassColor: '#363952', mapColor: '#8d8ca8' },
     cx: 6460,
     cy: 780,
     baseRadius: 465,
@@ -305,17 +305,17 @@ export const LEGENDARY_ISLANDS = [
       { id: 'dk_b3', x: 6720, y: 970, name: 'South-East Beacon' },
       { id: 'dk_b4', x: 6260, y: 1020, name: 'South-West Beacon' }
     ],
-    key: { id: 'leg_dark_key', name: 'Albatross Starlight Key', color: '#e0f2fe', x: 6740, y: 780 },
+    key: { id: 'leg_dark_key', name: 'Stygian Starlight Key', color: '#e0f2fe', x: 6740, y: 780 },
     lair: {
       id: 'leg_dark_lair',
       islandId: 'leg_dark_island',
-      name: 'Abyss of the Shadow Elder',
+      name: 'Abyss of the Cerberus-Wyrm',
       keysRequired: 1,
       x: 6480,
       y: 780,
       dragon: {
         id: 'dragon_nyx',
-        name: 'Nyx, Shadow Elder Dragon',
+        name: 'Cerberus-Wyrm of Hades',
         element: 'storm',
         maxHp: 24,
         speed: 158,
@@ -333,21 +333,21 @@ export const LEGENDARY_ISLANDS = [
       {
         id: 'leg_dark_tr_1',
         islandId: 'leg_dark_island',
-        name: 'Albatross Feather of Light',
+        name: 'Winged Feather of Hermes',
         icon: '🪶',
         method: 'chest',
         requiresBeacons: true,
-        story: 'A radiant white feather from the messenger of Aslan that banishes all nightmare mists!',
+        story: 'A radiant messenger feather from Mount Olympus that banishes all mists of the Underworld!',
         x: 6480,
         y: 525
       },
       {
         id: 'leg_dark_tr_2',
         islandId: 'leg_dark_island',
-        name: 'Lantern of Dawn',
+        name: 'Lantern of Persephone',
         icon: '🌟',
         method: 'dig',
-        story: 'Glows with bright morning starlight even in the deepest shadow.',
+        story: 'Glows with springtime starlight even in the deepest shadows of Tartarus.',
         x: 6510,
         y: 1065
       }
@@ -363,22 +363,22 @@ export const LEGENDARY_ISLANDS = [
     ],
     npc: {
       id: 'npc_rhoop',
-      name: 'Lord Rhoop',
-      title: 'Rescued Narnian Lord',
+      name: "Charon's Guide",
+      title: 'Ferryman of the Styx',
       sprite: 'badger',
       x: 6125,
       y: 825,
-      legendaryHint: 'Courage! Living darkness covers this island — press SPACE at all 4 Starlight Beacons to banish the shadow mist, then challenge Nyx the Shadow Elder!'
+      legendaryHint: 'Courage, hero! Living shadows of Tartarus blanket this isle — press SPACE at all 4 Starlight Beacons to banish the mist, then challenge the Cerberus-Wyrm of Hades!'
     }
   },
   {
     id: 'leg_ramandu',
-    name: "Ramandu's Island",
-    subtitle: "Aslan's Table of Stars • Celestial Dragon King",
+    name: 'Garden of the Hesperides',
+    subtitle: "Golden Apple Sanctum • Python, Celestial Dragon King",
     icon: '⭐',
     requiredTreasures: 8,
-    sizeLabel: 'Mythic Star Isle',
-    biome: { id: 'meadow', label: 'Celestial Starlight Gardens', sandColor: '#fae8b6', grassColor: '#5da68a', mapColor: '#f7ebb9' },
+    sizeLabel: 'Mythic Olympian Isle',
+    biome: { id: 'meadow', label: 'Hesperides Starlight Gardens', sandColor: '#fae8b6', grassColor: '#5da68a', mapColor: '#f7ebb9' },
     cx: 7020,
     cy: 1850,
     baseRadius: 485,
@@ -389,10 +389,10 @@ export const LEGENDARY_ISLANDS = [
     dockAngle: Math.PI,
     dock: { x: 6510, y: 1850, landX: 6582, landY: 1850, seaX: 6420, seaY: 1850, angle: Math.PI },
     portals: [
-      { id: 'rp_a', x: 6735, y: 1640, targetX: 7295, targetY: 1640, color: '#fde047', label: 'Star-Gate East' },
-      { id: 'rp_b', x: 7295, y: 1640, targetX: 6735, targetY: 1640, color: '#38bdf8', label: 'Star-Gate West' },
-      { id: 'rp_c', x: 6735, y: 2060, targetX: 7295, targetY: 2060, color: '#f472b6', label: 'Moon-Gate East' },
-      { id: 'rp_d', x: 7295, y: 2060, targetX: 6735, targetY: 2060, color: '#34d399', label: 'Moon-Gate West' }
+      { id: 'rp_a', x: 6735, y: 1640, targetX: 7295, targetY: 1640, color: '#fde047', label: 'Helios Gate East' },
+      { id: 'rp_b', x: 7295, y: 1640, targetX: 6735, targetY: 1640, color: '#38bdf8', label: 'Helios Gate West' },
+      { id: 'rp_c', x: 6735, y: 2060, targetX: 7295, targetY: 2060, color: '#f472b6', label: 'Selene Gate East' },
+      { id: 'rp_d', x: 7295, y: 2060, targetX: 6735, targetY: 2060, color: '#34d399', label: 'Selene Gate West' }
     ],
     geysers: [
       { x: 6910, y: 1710, period: 3.1, offset: 0.4, radius: 48 },
@@ -400,18 +400,18 @@ export const LEGENDARY_ISLANDS = [
       { x: 6910, y: 1990, period: 3.1, offset: 2.2, radius: 48 },
       { x: 7130, y: 1990, period: 3.1, offset: 0.9, radius: 48 }
     ],
-    key: { id: 'leg_ram_key_1', name: 'Morning Star Key', color: '#fde047', x: 7340, y: 1580 },
-    extraKey: { id: 'leg_ram_key_2', name: 'Evening Star Key', color: '#f472b6', x: 7340, y: 2110 },
+    key: { id: 'leg_ram_key_1', name: 'Helios Dawn Key', color: '#fde047', x: 7340, y: 1580 },
+    extraKey: { id: 'leg_ram_key_2', name: 'Selene Dusk Key', color: '#f472b6', x: 7340, y: 2110 },
     lair: {
       id: 'leg_ramandu_lair',
       islandId: 'leg_ramandu',
-      name: "Sanctum of the Celestial Dragon King",
+      name: "Sanctum of Python, Dragon King",
       keysRequired: 2,
       x: 7020,
       y: 1850,
       dragon: {
         id: 'dragon_aurelius',
-        name: 'Aurelius, Celestial Dragon King',
+        name: 'Python, Celestial Dragon King',
         element: 'fire',
         maxHp: 30,
         speed: 162,
@@ -430,30 +430,30 @@ export const LEGENDARY_ISLANDS = [
       {
         id: 'leg_ram_tr_1',
         islandId: 'leg_ramandu',
-        name: 'Star-Crown of the Utter East',
-        icon: '👑',
+        name: 'Golden Apple of the Hesperides',
+        icon: '🍎',
         method: 'chest',
-        story: 'Woven from fire-berries of the sun, bestowed upon champions who conquer the Utter East!',
+        story: 'The legendary golden fruit of Olympus, bestowed upon champions who conquer the far Aegean!',
         x: 7020,
         y: 1500
       },
       {
         id: 'leg_ram_tr_2',
         islandId: 'leg_ramandu',
-        name: 'Fire-Berry Elixir',
+        name: 'Nectar of Olympus',
         icon: '🧪',
         method: 'dig',
-        story: 'A glowing golden berry brought each dawn by the white birds of Ramandu.',
+        story: 'A gleaming chalice of golden nectar guarded by the daughters of Atlas.',
         x: 7020,
         y: 2210
       },
       {
         id: 'leg_ram_tr_3',
         islandId: 'leg_ramandu',
-        name: 'Stone Knife Relic',
+        name: 'Harpe Blade of Perseus',
         icon: '🗡️',
         method: 'dig',
-        story: 'An ancient artifact kept safe beside Aslan’s Table of Stars.',
+        story: 'The diamond-edged curved sword gifted by Zeus and Hermes to Perseus.',
         x: 7380,
         y: 1850
       }
@@ -470,12 +470,12 @@ export const LEGENDARY_ISLANDS = [
     ],
     npc: {
       id: 'npc_ramandu',
-      name: 'Ramandu',
-      title: 'Retired Star of Narnia',
+      name: 'Apollo',
+      title: 'Olympian God of Light',
       sprite: 'lion',
       x: 6655,
       y: 1850,
-      legendaryHint: 'Welcome to the Utter East! Use the 4 Star-Gates to zip across my island, collect BOTH Star Keys, and face Aurelius, the Celestial Dragon King! (Unlock Starfall Meteor [4] & Phoenix Heal [5] first!)'
+      legendaryHint: 'Welcome to the Garden of the Hesperides! Use the 4 Star-Gates to zip across the garden, collect BOTH Celestial Keys, and face Python, Celestial Dragon King! (Unlock Helios Solar Meteor [4] & Ambrosia Heal [5] first!)'
     }
   }
 ];

@@ -524,17 +524,35 @@ export class WorldRenderer {
   drawMovingIsletTracks(ctx, movers) {
     const drawnPairs = new Set();
     ctx.save();
-    ctx.strokeStyle = 'rgba(224, 248, 255, 0.35)';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([10, 12]);
     for (const m of movers) {
       if (drawnPairs.has(m.pairId)) continue;
       drawnPairs.add(m.pairId);
       const span = m.maxSep * 0.5;
+      ctx.strokeStyle = m.closing ? 'rgba(252, 165, 165, 0.48)' : 'rgba(224, 248, 255, 0.36)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([12, 12]);
       ctx.beginPath();
       ctx.moveTo(m.cx - Math.cos(m.axisAngle) * span, m.cy - Math.sin(m.axisAngle) * span);
       ctx.lineTo(m.cx + Math.cos(m.axisAngle) * span, m.cy + Math.sin(m.axisAngle) * span);
       ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (m.isStarterClashing) {
+        ctx.font = 'bold 12px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const lbl = '⚔️ THE CLASHING ROCKS ⚔️';
+        const tw = ctx.measureText(lbl).width + 18;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(m.cx - tw / 2, m.cy - 12, tw, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(lbl, m.cx, m.cy);
+      }
     }
     ctx.restore();
   }
@@ -543,17 +561,17 @@ export class WorldRenderer {
     ctx.save();
     ctx.translate(m.x, m.y);
 
-    // Trailing ocean foam wake behind the moving island so its motion is unmistakable!
+    // Surging sea-spray wake behind the Clashing Rock as it slams through the Aegean!
     const speed = Math.hypot(m.vx, m.vy);
     if (speed > 5) {
       const wakeAngle = Math.atan2(-m.vy, -m.vx);
       for (let w = 1; w <= 3; w++) {
-        ctx.fillStyle = `rgba(224, 248, 255, ${0.42 - w * 0.1})`;
+        ctx.fillStyle = `rgba(224, 248, 255, ${0.46 - w * 0.11})`;
         ctx.beginPath();
         ctx.arc(
           Math.cos(wakeAngle) * (m.radius * 0.55 + w * 24),
           Math.sin(wakeAngle) * (m.radius * 0.55 + w * 24),
-          m.radius * (0.65 - w * 0.12),
+          m.radius * (0.66 - w * 0.12),
           0,
           Math.PI * 2
         );
@@ -561,72 +579,94 @@ export class WorldRenderer {
       }
     }
 
-    // Churning white foam ring around moving island
-    const foamR = m.radius + 10 + Math.sin(time * 7 + m.phase) * 3;
-    ctx.fillStyle = m.closing ? 'rgba(254, 202, 202, 0.42)' : 'rgba(186, 238, 255, 0.42)';
+    // Crashing white & crimson-warned surf around the Symplegades Clashing Rock!
+    const foamR = m.radius + 11 + Math.sin(time * 8 + m.phase) * 3.5;
+    ctx.fillStyle = m.closing ? 'rgba(248, 113, 113, 0.44)' : 'rgba(186, 238, 255, 0.42)';
     ctx.beginPath();
-    ctx.arc(0, 0, foamR + 8, 0, Math.PI * 2);
+    ctx.arc(0, 0, foamR + 9, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = m.closing ? 'rgba(254, 226, 226, 0.9)' : 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = m.closing ? 'rgba(254, 202, 202, 0.95)' : 'rgba(255, 255, 255, 0.88)';
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(0, 0, foamR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Organic sandy beach mini-island
-    ctx.fillStyle = m.sand;
-    ctx.beginPath();
-    for (let i = 0; i <= 20; i++) {
-      const a = (i / 20) * Math.PI * 2;
-      const r = m.radius * (0.93 + Math.sin(a * 3 + m.phase) * 0.07);
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-
-    // Lush island turf + mini rocky ridge + cute palm trees so it clearly reads as a Moving Small Island!
-    ctx.fillStyle = m.color;
-    ctx.beginPath();
-    ctx.arc(0, 0, m.radius * 0.74, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#64748b';
-    ctx.beginPath();
-    ctx.ellipse(-m.radius * 0.22, m.radius * 0.12, m.radius * 0.25, m.radius * 0.16, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Mini pine/palm tufts on the moving island
-    const drawMiniTree = (tx, ty) => {
-      ctx.fillStyle = '#6b4226';
-      ctx.fillRect(tx - 2.5, ty - 6, 5, 10);
-      ctx.fillStyle = '#2d7a3e';
+    // Jagged dark-basalt outer sea-cliff base (Symplegades crag!)
+    const traceCrag = (scale, phaseOffset) => {
       ctx.beginPath();
-      ctx.arc(tx, ty - 12, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#4ea35a';
-      ctx.beginPath();
-      ctx.arc(tx - 3, ty - 15, 6, 0, Math.PI * 2);
-      ctx.fill();
+      const verts = 13;
+      for (let i = 0; i <= verts; i++) {
+        const a = (i / verts) * Math.PI * 2;
+        const jag = 0.84 + Math.abs(Math.sin(a * 3.5 + m.phase + phaseOffset)) * 0.24;
+        const r = m.radius * scale * jag;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
     };
-    drawMiniTree(-m.radius * 0.25, -m.radius * 0.15);
-    drawMiniTree(m.radius * 0.22, -m.radius * 0.05);
 
-    // Clear warning chevron showing live movement direction!
+    // Deep slate cliff shadow & base
+    traceCrag(1.02, 0);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3.2;
+    ctx.fill();
+    ctx.stroke();
+
+    // Mid-level chiseled basalt cliff body
+    traceCrag(0.84, 0.55);
+    ctx.fillStyle = '#475569';
+    ctx.fill();
+
+    // Sunlit rocky upper crest facets
+    traceCrag(0.58, 1.1);
+    ctx.fillStyle = '#64748b';
+    ctx.fill();
+
+    // Sharp dramatic rock ridges & cracks
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-m.radius * 0.45, -m.radius * 0.18);
+    ctx.lineTo(0, -m.radius * 0.08);
+    ctx.lineTo(m.radius * 0.36, m.radius * 0.28);
+    ctx.moveTo(0, -m.radius * 0.08);
+    ctx.lineTo(m.radius * 0.28, -m.radius * 0.44);
+    ctx.stroke();
+
+    // Ancient broken Greek marble column remnant perched atop the Clashing Rock!
+    ctx.save();
+    ctx.translate(-m.radius * 0.16, -m.radius * 0.14);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-10, -24, 14, 28);
+    ctx.strokeRect(-10, -24, 14, 28);
+    ctx.fillRect(-13, 2, 20, 6);
+    ctx.strokeRect(-13, 2, 20, 6);
+    // Fallen broken marble drum next to it
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.ellipse(14, 6, 10, 6, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Clear glowing clash chevron showing live slamming direction!
     if (speed > 6) {
       const moveAngle = Math.atan2(m.vy, m.vx);
       ctx.save();
       ctx.rotate(moveAngle);
       ctx.fillStyle = m.closing ? '#ef4444' : '#fde047';
       ctx.strokeStyle = '#450a0a';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(m.radius * 0.85, 0);
-      ctx.lineTo(m.radius * 0.48, -12);
-      ctx.lineTo(m.radius * 0.48, 12);
+      ctx.moveTo(m.radius * 0.9, 0);
+      ctx.lineTo(m.radius * 0.5, -13);
+      ctx.lineTo(m.radius * 0.5, 13);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -730,7 +770,7 @@ export class WorldRenderer {
       // Prominent floating lock plaque at the island's dock approach!
       const lx = isl.dock ? isl.dock.seaX : isl.cx - isl.baseRadius - 60;
       const ly = isl.dock ? isl.dock.seaY - 20 : isl.cy;
-      const label = `🔒 ${isl.sizeLabel} — Need ${isl.requiredTreasures} Treasures (${totalTreasures}/${isl.requiredTreasures})`;
+      const label = `🔒 ${isl.sizeLabel} — Need ${isl.requiredTreasures} Relics (${totalTreasures}/${isl.requiredTreasures})`;
       ctx.font = 'bold 14px system-ui, sans-serif';
       const tw = ctx.measureText(label).width + 26;
       ctx.fillStyle = 'rgba(59, 7, 100, 0.92)';
@@ -860,28 +900,61 @@ export class WorldRenderer {
     ctx.ellipse(0, 16, 62, 16, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Wooden Ship Hull
+    // Animated Greek Trireme Rowing Oars along the hull of The Argo!
+    const oarSwing = s.moving ? Math.sin(time * 11) * 10 : Math.sin(time * 2) * 2;
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    for (const ox of [-30, -14, 2, 18, 34]) {
+      ctx.beginPath();
+      ctx.moveTo(ox, 2);
+      ctx.lineTo(ox - 10 + oarSwing, 22);
+      ctx.stroke();
+    }
+
+    // Wooden Greek Trireme Hull of The Argo
     ctx.fillStyle = '#9a5b25';
     ctx.strokeStyle = '#4e290b';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(-58, -4);
-    ctx.quadraticCurveTo(0, 32, 62, -4);
-    ctx.lineTo(48, -20);
-    ctx.lineTo(-48, -20);
+    ctx.moveTo(-60, -4);
+    ctx.quadraticCurveTo(0, 32, 64, -4);
+    ctx.lineTo(50, -20);
+    ctx.lineTo(-50, -20);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Golden hull trim stripe & shields along side
+    // Bronze Greek Trireme Battering Ram at the Bow!
+    ctx.fillStyle = '#d97706';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(54, -4);
+    ctx.lineTo(74, 2);
+    ctx.lineTo(56, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Golden hull trim stripe & Greek round bronze shields along side
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(-50, -8);
     ctx.quadraticCurveTo(0, 14, 52, -8);
     ctx.stroke();
+    for (const sx of [-32, -16, 0, 16, 32]) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(sx, -11, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
-    // Explorer standing proudly on deck when sailing!
+    // Greek Hero standing proudly on deck when sailing The Argo!
     if (state.inBoat) {
       ctx.fillStyle = '#c81e1e';
       ctx.fillRect(-26, -34, 14, 15);
@@ -893,9 +966,15 @@ export class WorldRenderer {
       ctx.beginPath();
       ctx.arc(-19, -43, 8, Math.PI, 0);
       ctx.fill();
+      // Golden Laurel Wreath
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(-19, -43, 8.5, Math.PI * 1.15, -0.15);
+      ctx.stroke();
     }
 
-    // Golden Dragon Prow
+    // Golden Curved Greek Swan/Pegasus Prow
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 6.5;
     ctx.lineCap = 'round';
@@ -908,14 +987,14 @@ export class WorldRenderer {
     ctx.arc(62, -52, 6, 0, Math.PI * 2);
     ctx.fill();
 
-    // Mast & Billowing Royal Purple Sail
+    // Mast & Billowing Royal Aegean-Blue Sail with Golden Trim
     const billow = s.moving ? 26 + Math.sin(time * 8) * 3 : 14 + Math.sin(time * 3) * 2;
     ctx.fillStyle = '#4e290b';
     ctx.fillRect(-4, -104, 8, 88);
 
-    ctx.fillStyle = '#7e22ce';
+    ctx.fillStyle = '#1d4ed8';
     ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(-26, -92);
     ctx.quadraticCurveTo(billow, -60, -26, -26);
@@ -925,12 +1004,12 @@ export class WorldRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Golden Lion Crest on sail
+    // Athena's Golden Owl Crest on The Argo's sail
     ctx.fillStyle = '#fde047';
     ctx.font = '21px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🦁', 8 + billow * 0.25, -59);
+    ctx.fillText('🦉', 8 + billow * 0.25, -59);
 
     // Top Pennant Flag
     ctx.fillStyle = '#facc15';
@@ -941,7 +1020,7 @@ export class WorldRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Aslan's Golden Shield around the Dawn Treader if cast at sea!
+    // Athena's Aegis Shield around The Argo if cast at sea!
     if (state.inBoat && state.shieldTimer > 0) {
       ctx.strokeStyle = '#facc15';
       ctx.fillStyle = 'rgba(253, 224, 71, 0.18)';
@@ -952,7 +1031,7 @@ export class WorldRenderer {
       ctx.stroke();
     }
 
-    // Red Pinch Warning Ring when being squeezed by moving islands!
+    // Red Pinch Warning Ring when being squeezed by the Clashing Rocks!
     if (state.inBoat && state.pinchWarning > 0) {
       ctx.strokeStyle = 'rgba(239, 68, 68, 0.92)';
       ctx.lineWidth = 5;
@@ -1135,56 +1214,84 @@ export class WorldRenderer {
     ctx.translate(lm.x, lm.y);
 
     if (lm.id === 'wardrobe') {
+      // Marble Temple Gate of Hermes
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.beginPath();
-      ctx.ellipse(0, 12, 34, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 12, 42, 13, 0, 0, Math.PI * 2);
       ctx.fill();
-      const glow = ctx.createRadialGradient(0, 6, 4, 0, 22, 60);
-      glow.addColorStop(0, 'rgba(255, 228, 130, 0.7)');
+      const glow = ctx.createRadialGradient(0, 4, 4, 0, 16, 62);
+      glow.addColorStop(0, 'rgba(255, 228, 130, 0.78)');
       glow.addColorStop(1, 'rgba(255, 228, 130, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 16, 60, 0, Math.PI * 2);
+      ctx.arc(0, 12, 62, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#6b3b1e';
-      ctx.strokeStyle = '#3b1f0e';
-      ctx.lineWidth = 3;
-      ctx.fillRect(-26, -64, 52, 72);
-      ctx.strokeRect(-26, -64, 52, 72);
+      // Glowing Olympian portal interior
       ctx.fillStyle = '#ffe58f';
-      ctx.fillRect(-7, -56, 14, 62);
-      ctx.fillStyle = '#522a14';
-      ctx.fillRect(-31, -72, 62, 10);
-      ctx.fillStyle = '#f5fbff';
+      ctx.fillRect(-16, -54, 32, 62);
+      // Marble steps & twin fluted columns
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(-38, 4, 76, 8);
+      ctx.strokeRect(-38, 4, 76, 8);
+      ctx.fillRect(-32, -56, 14, 60);
+      ctx.strokeRect(-32, -56, 14, 60);
+      ctx.fillRect(18, -56, 14, 60);
+      ctx.strokeRect(18, -56, 14, 60);
+      // Triangular Greek Pediment
+      ctx.fillStyle = '#f1f5f9';
       ctx.beginPath();
-      ctx.ellipse(0, -72, 30, 6, 0, 0, Math.PI * 2);
+      ctx.moveTo(-40, -56);
+      ctx.lineTo(0, -82);
+      ctx.lineTo(40, -56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(0, -65, 5, 0, Math.PI * 2);
       ctx.fill();
     } else if (lm.id === 'lamppost') {
-      const flick = 0.85 + Math.sin(time * 7) * 0.08;
-      const halo = ctx.createRadialGradient(0, -10, 10, 0, -10, 115 * flick);
-      halo.addColorStop(0, 'rgba(255, 226, 120, 0.52)');
-      halo.addColorStop(1, 'rgba(255, 226, 120, 0)');
+      // Eternal Olympic Flame Pedestal & Bronze Cauldron
+      const flick = 0.88 + Math.sin(time * 9) * 0.12;
+      const halo = ctx.createRadialGradient(0, -34, 10, 0, -34, 120 * flick);
+      halo.addColorStop(0, 'rgba(255, 206, 84, 0.56)');
+      halo.addColorStop(1, 'rgba(255, 206, 84, 0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(0, -10, 115 * flick, 0, Math.PI * 2);
+      ctx.arc(0, -34, 120 * flick, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#24292e';
-      ctx.fillRect(-4, -70, 8, 76);
-      ctx.beginPath();
-      ctx.ellipse(0, 6, 12, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(-14, -64, 28, 4);
-      ctx.fillStyle = '#fff1a8';
-      ctx.strokeStyle = '#24292e';
+      // Marble fluted pillar
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 2.5;
-      ctx.fillRect(-9, -88, 18, 20);
-      ctx.strokeRect(-9, -88, 18, 20);
-      ctx.fillStyle = '#24292e';
+      ctx.fillRect(-16, 0, 32, 8);
+      ctx.strokeRect(-16, 0, 32, 8);
+      ctx.fillRect(-10, -54, 20, 54);
+      ctx.strokeRect(-10, -54, 20, 54);
+      // Bronze Olympic Fire Bowl
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = '#78350f';
       ctx.beginPath();
-      ctx.moveTo(-12, -88);
-      ctx.lineTo(0, -98);
-      ctx.lineTo(12, -88);
+      ctx.moveTo(-20, -68);
+      ctx.lineTo(20, -68);
+      ctx.lineTo(13, -54);
+      ctx.lineTo(-13, -54);
       ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Animated blazing Olympic Flame!
+      const fh = 28 + Math.sin(time * 13) * 6;
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-14, -68);
+      ctx.quadraticCurveTo(0, -68 - fh, 14, -68);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(-7, -68);
+      ctx.quadraticCurveTo(0, -68 - fh * 0.72, 7, -68);
       ctx.fill();
     } else if (lm.id === 'tumnus_cave') {
       ctx.fillStyle = '#b46f4e';
@@ -1310,43 +1417,62 @@ export class WorldRenderer {
       drawTower(55, -25, 65, 26);
       drawTower(0, -45, 92, 36);
     } else if (lm.id === 'cair_paravel') {
+      // Grand Acropolis Parthenon of Iolcus!
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.beginPath();
-      ctx.ellipse(0, 12, 86, 26, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 14, 96, 26, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#f6ebd4';
-      ctx.strokeStyle = '#9a7b4f';
-      ctx.lineWidth = 3;
-      ctx.fillRect(-66, -70, 132, 78);
-      ctx.strokeRect(-66, -70, 132, 78);
-      const towers = [
-        { x: -66, h: 98, w: 28 },
-        { x: 66, h: 98, w: 28 },
-        { x: -24, h: 118, w: 26 },
-        { x: 24, h: 118, w: 26 }
-      ];
-      for (const tw of towers) {
-        ctx.fillStyle = '#fbf3e2';
-        ctx.fillRect(tw.x - tw.w / 2, -tw.h, tw.w, tw.h + 8);
-        ctx.strokeRect(tw.x - tw.w / 2, -tw.h, tw.w, tw.h + 8);
-        ctx.fillStyle = '#2563eb';
-        ctx.beginPath();
-        ctx.moveTo(tw.x - tw.w / 2 - 4, -tw.h);
-        ctx.lineTo(tw.x, -tw.h - 32);
-        ctx.lineTo(tw.x + tw.w / 2 + 4, -tw.h);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.moveTo(tw.x, -tw.h - 32);
-        ctx.lineTo(tw.x + 15 + Math.sin(time * 4.5 + tw.x) * 3, -tw.h - 27);
-        ctx.lineTo(tw.x, -tw.h - 22);
-        ctx.closePath();
-        ctx.fill();
+      // Tiered Marble Stylobate Steps
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(-86, 0, 172, 12);
+      ctx.strokeRect(-86, 0, 172, 12);
+      ctx.fillRect(-78, -10, 156, 10);
+      ctx.strokeRect(-78, -10, 156, 10);
+      // Inner sanctuary shaded wall
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-68, -80, 136, 70);
+      // 6 Fluted Marble Columns
+      for (const cx of [-66, -40, -14, 14, 40, 66]) {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
+        ctx.fillRect(cx - 7, -82, 14, 72);
+        ctx.strokeRect(cx - 7, -82, 14, 72);
       }
-      ctx.fillStyle = '#783f18';
+      // Golden Frieze Entablature
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#854d0e';
+      ctx.fillRect(-78, -94, 156, 12);
+      ctx.strokeRect(-78, -94, 156, 12);
+      // Grand Marble Pediment Roof
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 8, 22, Math.PI, 0);
+      ctx.moveTo(-88, -94);
+      ctx.lineTo(0, -138);
+      ctx.lineTo(88, -94);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Aegean Blue & Gold Olympian Crest inside Pediment
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.arc(0, -110, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(0, -110, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Fluttering Aegean Banner on Apex
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.moveTo(0, -138);
+      ctx.lineTo(22 + Math.sin(time * 5) * 4, -146);
+      ctx.lineTo(0, -154);
+      ctx.closePath();
       ctx.fill();
     }
 
@@ -1506,27 +1632,30 @@ export class WorldRenderer {
   }
 
   drawAcorn(ctx, ac, time) {
+    // Gleaming Golden Drachma Coin!
     const bob = Math.sin(time * 4 + ac.x * 0.05) * 4;
+    const spinW = 6 + Math.abs(Math.cos(time * 3 + ac.y * 0.03)) * 4;
     ctx.save();
     ctx.translate(ac.x, ac.y + bob);
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.36)';
     ctx.beginPath();
-    ctx.arc(0, -4, 15, 0, Math.PI * 2);
+    ctx.arc(0, -4, 16, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#f59e0b';
-    ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = 2;
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(0, -2, 8, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -4, spinW, 10, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#92400e';
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(0, -7, 8.5, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#fef9c3';
+    ctx.ellipse(0, -4, Math.max(2, spinW * 0.58), 6.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(-2.5, -2, 2.5, 0, Math.PI * 2);
+    ctx.arc(-spinW * 0.3, -7, 2.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1747,9 +1876,15 @@ export class WorldRenderer {
     ctx.beginPath();
     ctx.arc(0, -35.5, 10.5, Math.PI * 1.05, -0.05);
     ctx.fill();
-    ctx.fillStyle = '#fbbf24';
+    // Golden Greek Laurel Wreath Crown!
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(0, -42, 3, 0, Math.PI * 2);
+    ctx.arc(0, -36, 11, Math.PI * 1.12, -0.12);
+    ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(0, -44, 3.2, 0, Math.PI * 2);
     ctx.fill();
 
     const lookX = Math.cos(p.facingAngle) * 2.5;

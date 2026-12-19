@@ -152,7 +152,7 @@ class NarniaGame {
           : Array.isArray(savedData.collectedAcorns)
           ? savedData.collectedAcorns.length
           : 0;
-      summaryEl.textContent = `💾 Saved Adventure: 🏆 ${tCount} Treasures • 🐉 ${dCount} Dragons • 🏝️ ${iCount} Islands • 🌰 ${aCount} Acorns`;
+      summaryEl.textContent = `💾 Saved Odyssey: 🏆 ${tCount} Relics • 🐉 ${dCount} Monsters • 🏝️ ${iCount} Islands • 🪙 ${aCount} Drachmas`;
       summaryEl.classList.remove('hidden');
     }
   }
@@ -189,7 +189,7 @@ class NarniaGame {
         y: 1848,
         shipX: SHIP_START.x,
         shipY: SHIP_START.y,
-        label: 'Dawn Treader Pier'
+        label: 'The Argo Pier'
       },
       camera: { x: 0, y: 1500 },
       mapView: { cx: WORLD_WIDTH * 0.52, cy: WORLD_HEIGHT * 0.5, zoom: 0.27 },
@@ -444,13 +444,13 @@ class NarniaGame {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'narnia-save.json';
+    a.download = 'odyssey-save.json';
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
     this.sound.playSaveChime();
-    this.showToast('⬇️', 'Save File Exported!', 'Saved narnia-save.json — you can import it on any browser or URL!');
+    this.showToast('⬇️', 'Save File Exported!', 'Saved odyssey-save.json — you can import it on any browser or URL!');
   }
 
   async copySaveLink() {
@@ -479,7 +479,7 @@ class NarniaGame {
       try {
         const parsed = expandCompactSave(JSON.parse(String(reader.result || '')));
         if (!parsed || typeof parsed !== 'object' || !parsed.player) {
-          this.showToast('⚠️', 'Invalid Save File', 'Please pick a valid narnia-save.json file.');
+          this.showToast('⚠️', 'Invalid Save File', 'Please pick a valid save JSON file.');
           return;
         }
         this.applySaveData(parsed);
@@ -493,9 +493,9 @@ class NarniaGame {
           this.snapCamera();
           this.updateHUD();
         }
-        this.showToast('⬆️', 'Progress Restored!', 'Your saved Narnia adventure has been loaded!');
+        this.showToast('⬆️', 'Progress Restored!', 'Your saved Odyssey progress has been loaded!');
       } catch {
-        this.showToast('⚠️', 'Could Not Read Save', 'That file could not be loaded as a Narnia save.');
+        this.showToast('⚠️', 'Could Not Read Save', 'That file could not be loaded as a save file.');
       }
     };
     reader.readAsText(file);
@@ -511,7 +511,7 @@ class NarniaGame {
   bindUI() {
     document.getElementById('btnStartNew').addEventListener('click', () => {
       if (this.peekSavedData()) {
-        const ok = window.confirm('Start a brand-new adventure from the Wardrobe? (Your previous save will be replaced.)');
+        const ok = window.confirm('Start a brand-new Odyssey from Mount Olympus? (Your previous save will be replaced.)');
         if (!ok) return;
       }
       this.sound.init();
@@ -519,7 +519,7 @@ class NarniaGame {
       this.state = this.createFreshState();
       this.saveGame();
       this.startAdventure();
-      this.showToast('⚔️', 'Welcome to Narnia Dragon Quest!', 'Collect 🗝️ Keys to unlock 🐉 Dragon Lairs, slash dragons with [F], and spend 🌰 Acorns in Skills [K]!');
+      this.showToast('⚔️', 'Welcome to Odyssey Quest!', 'Collect 🗝️ Keys to unlock 🐉 Monster Lairs, fight with [F], and spend 🪙 Drachmas on Olympian Blessings [K]!');
     });
 
     const fileInput = document.getElementById('saveFileInput');
@@ -536,12 +536,12 @@ class NarniaGame {
     document.getElementById('btnContinue').addEventListener('click', () => {
       this.sound.init();
       this.loadGame();
-      // If the saved session was mid-ocean (e.g. near moving islands), respawn safely on the last safe island/pier!
+      // If the saved session was mid-ocean (e.g. near the Clashing Rocks), respawn safely on the last safe island/pier!
       if (this.state.inBoat) {
         this.respawnAtSafeSpot();
       }
       this.startAdventure();
-      this.showToast('🧭', 'Welcome Back, Dragon-Slayer!', 'Your keys, skills, ship, and map are ready!');
+      this.showToast('🧭', 'Welcome Back, Greek Hero!', 'Your keys, Olympian blessings, The Argo, and sea chart are ready!');
     });
 
     document.getElementById('btnOpenMap').addEventListener('click', () => this.toggleMap());
@@ -604,7 +604,7 @@ class NarniaGame {
         return;
       }
       if (this.state.selectedLandmarkId === '__ship__') {
-        this.state.waypoint = { x: this.state.ship.x, y: this.state.ship.y, label: 'The Dawn Treader' };
+        this.state.waypoint = { x: this.state.ship.x, y: this.state.ship.y, label: 'The Argo' };
         this.sound.playPinDrop();
         this.updateClearPinButton();
         this.saveGame();
@@ -634,7 +634,7 @@ class NarniaGame {
         this.toggleMap(false);
         this.snapCamera();
         this.updateHUD();
-        this.showToast('⛵', `Sailed to ${isl.name}!`, 'Look for the island Key & Dragon Lair!');
+        this.showToast('⛵', `Sailed to ${isl.name}!`, 'Look for the island Key & Monster Lair!');
         this.saveGame();
         return;
       }
@@ -675,13 +675,13 @@ class NarniaGame {
     document.getElementById('btnSave').addEventListener('click', () => {
       if (this.state.gameOver) return;
       if (this.state.pinchWarning > 0) {
-        this.showToast('⚠️', 'Cannot Save While Crushed!', 'Steer clear of moving islands first!');
+        this.showToast('⚠️', 'Cannot Save While Crushed!', 'Steer clear of the Clashing Rocks first!');
         return;
       }
       this.sound.init();
       this.saveGame();
       this.sound.playSaveChime();
-      this.showToast('💾', 'Adventure Saved!', 'If you get shipwrecked or defeated, you can Retry From Last Save!');
+      this.showToast('💾', 'Odyssey Saved!', 'If you get shipwrecked or defeated, you can Retry From Last Safe Harbor!');
     });
 
     document.getElementById('btnRetrySave').addEventListener('click', () => {
@@ -695,7 +695,7 @@ class NarniaGame {
       this.snapCamera();
       this.updateHUD();
       this.sound.playDiscoverLandmark();
-      this.showToast('⚓', `Safe Restart at ${safeLabel}!`, 'Full Hull & Hearts restored! Your Dawn Treader is safely moored at the dock.');
+      this.showToast('⚓', `Safe Restart at ${safeLabel}!`, 'Full Hull & Hearts restored! The Argo is safely moored at the dock.');
     });
 
     document.getElementById('btnGameOverNew').addEventListener('click', () => {
@@ -724,13 +724,13 @@ class NarniaGame {
     document.getElementById('btnDialogueNext').addEventListener('click', () => this.advanceDialogue());
 
     document.getElementById('btnResetGame').addEventListener('click', () => {
-      if (!window.confirm('Reset and start a brand-new adventure? (Your current progress will be cleared.)')) return;
+      if (!window.confirm('Reset and start a brand-new Odyssey? (Your current progress will be cleared.)')) return;
       this.toggleJournal(false);
       this.state = this.createFreshState();
       this.saveGame();
       this.snapCamera();
       this.updateHUD();
-      this.showToast('🚪', 'New Narnia Dragon Quest!', 'You stepped through the Wardrobe once again!');
+      this.showToast('🏛️', 'New Odyssey Quest!', 'You stepped through the Temple Gate of Hermes once again!');
     });
 
     document.getElementById('btnKeepExploring').addEventListener('click', () => {
@@ -1091,14 +1091,14 @@ class NarniaGame {
     if (goldIsl && goldIsl.sunPillars.every(p => (this.state.sunPillarTimers[p.id] || 0) > 0)) {
       this.state.sunPillarsSolved = true;
       this.sound.playDiscoverLandmark();
-      this.showToast('☀️', 'All 3 Sun Pillars Ignited!', 'The Chalice of Goldwater chest north of the pool is now UNLOCKED!');
+      this.showToast('☀️', 'All 3 Helios Pillars Ignited!', 'The Chalice of King Midas chest north of the pool is now UNLOCKED!');
       this.saveGame();
     }
   }
 
   castStarfallMeteor() {
     if (!this.state.skills.starfall_meteor) {
-      this.showToast('☄️', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 7 Star Acorns to unlock Starfall Meteor!');
+      this.showToast('☄️', 'Blessing Locked!', 'Open ⚡ Blessings (K) and spend 7 Golden Drachmas to unlock Helios’s Solar Meteor!');
       return;
     }
     if (this.state.cooldowns.meteor > 0) return;
@@ -1137,12 +1137,12 @@ class NarniaGame {
         maxLife: 0.72
       });
     }
-    this.spawnFloatingText(px, py - 48, '☄️ STARFALL!', '#fb923c');
+    this.spawnFloatingText(px, py - 48, '☄️ SOLAR METEOR!', '#fb923c');
   }
 
   castPhoenixHeal() {
     if (!this.state.skills.phoenix_heal) {
-      this.showToast('🌺', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 6 Star Acorns to unlock Phoenix Fire-Flower Heal!');
+      this.showToast('🏺', 'Blessing Locked!', 'Open ⚡ Blessings (K) and spend 6 Golden Drachmas to unlock Ambrosia Heal!');
       return;
     }
     if (this.state.cooldowns.heal > 0) return;
@@ -1180,8 +1180,8 @@ class NarniaGame {
       }
       this.sound.playDragonDefeat();
       this.spawnBurst(srp.x, srp.y, '#facc15', 40);
-      this.spawnFloatingText(srp.x, srp.y - 48, `+${reward} 🌰!`, '#fde047');
-      this.showToast('🐍', `Defeated ${srp.name}!`, `Won +${reward} Star Acorns${hullMsg}`);
+      this.spawnFloatingText(srp.x, srp.y - 48, `+${reward} 🪙!`, '#fde047');
+      this.showToast('🐍', `Defeated ${srp.name}!`, `Won +${reward} Golden Drachmas${hullMsg}`);
       this.updateHUD();
       this.saveGame();
     }
@@ -1189,7 +1189,7 @@ class NarniaGame {
 
   castStarlightBolt(explicitTarget = null) {
     if (!this.state.skills.starlight_bolt) {
-      this.showToast('✨', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 3 Star Acorns to unlock Starlight Bolt!');
+      this.showToast('⚡', 'Blessing Locked!', 'Open ⚡ Blessings (K) and spend 3 Golden Drachmas to unlock Zeus’s Thunderbolt!');
       return;
     }
     if (this.state.cooldowns.bolt > 0) return;
@@ -1232,7 +1232,7 @@ class NarniaGame {
 
   castGoldenShield() {
     if (!this.state.skills.aslan_shield) {
-      this.showToast('🛡️', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 4 Star Acorns to unlock Aslan’s Golden Shield!');
+      this.showToast('🛡️', 'Blessing Locked!', 'Open ⚡ Blessings (K) and spend 4 Golden Drachmas to unlock Athena’s Aegis Shield!');
       return;
     }
     if (this.state.cooldowns.shield > 0) return;
@@ -1242,12 +1242,12 @@ class NarniaGame {
     const px = this.state.inBoat ? this.state.ship.x : this.state.player.x;
     const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
     this.spawnBurst(px, py - 14, '#facc15', 22);
-    this.spawnFloatingText(px, py - 46, 'GOLDEN SHIELD!', '#fde047');
+    this.spawnFloatingText(px, py - 46, 'AEGIS SHIELD!', '#fde047');
   }
 
   castWhirlwindSlash() {
     if (!this.state.skills.whirlwind_slash) {
-      this.showToast('🌪️', 'Skill Locked!', 'Open ⚡ Skills (K) and spend 5 Star Acorns to unlock Whirlwind Spin Slash!');
+      this.showToast('🌊', 'Blessing Locked!', 'Open ⚡ Blessings (K) and spend 5 Golden Drachmas to unlock Poseidon’s Maelstrom!');
       return;
     }
     if (this.state.cooldowns.spin > 0) return;
@@ -1334,13 +1334,13 @@ class NarniaGame {
     this.sound.playDragonDefeat();
     this.spawnBurst(dr.x, dr.y - 15, '#facc15', 44);
     this.spawnBurst(dr.x, dr.y - 15, '#f97316', 26);
-    this.spawnFloatingText(dr.x, dr.y - 52, `+${reward} 🌰 ACORNS!`, '#fde047');
+    this.spawnFloatingText(dr.x, dr.y - 52, `+${reward} 🪙 DRACHMAS!`, '#fde047');
 
     const extra = dr.lairRef && dr.lairRef.hoardName ? ` Found ${dr.lairRef.hoardIcon} ${dr.lairRef.hoardName} &` : '';
     this.showToast(
       '🐉',
       `Victory! Defeated ${dr.name}!`,
-      `${extra} Won +${reward} Golden Star Acorns! Press [K] to unlock Battle Skills!`
+      `${extra} Won +${reward} Golden Drachmas! Press [K] to unlock Olympian Blessings!`
     );
 
     this.updateHUD();
@@ -1355,19 +1355,19 @@ class NarniaGame {
     const now = this.getTotalTreasures();
     if (prevTotal < 2 && now >= 2) {
       this.sound.playUnlockLair();
-      this.showToast('🔮', "Magician's Island & Medium Isles Unlocked!", '2 Treasures hunted! Sail NE to Coriakin’s Magician’s Island!');
+      this.showToast('🔮', "Circe's Island & Medium Isles Unlocked!", '2 Relics hunted! Sail NE to Circe’s Island (Aeaea)!');
     } else if (prevTotal < 3 && now >= 3) {
       this.sound.playUnlockLair();
-      this.showToast('🔥', 'Dragon Island Unlocked!', '3 Treasures hunted! Sail SE to battle the Twin Dragons & Fire Geysers!');
+      this.showToast('🔥', 'Mount Etna (Volcano Isle) Unlocked!', '3 Relics hunted! Sail SE to battle the Twin Drakons & Fire Geysers!');
     } else if (prevTotal < 4 && now >= 4) {
       this.sound.playUnlockLair();
-      this.showToast('🌊', 'Goldwater Island Unlocked!', '4 Treasures hunted! Solve the 3 Sun Pillars & beware the Midas Pool!');
+      this.showToast('🌊', 'Island of King Midas Unlocked!', '4 Relics hunted! Solve the 3 Helios Sun Pillars & beware the Midas Pool!');
     } else if (prevTotal < 6 && now >= 6) {
       this.sound.playUnlockLair();
-      this.showToast('🌑', 'The Dark Island Unlocked!', '6 Treasures hunted! Light all 4 Starlight Beacons to banish living shadows!');
+      this.showToast('🌑', 'Isle of Tartarus Unlocked!', '6 Relics hunted! Light all 4 Starlight Beacons to banish Hades’s shadow mist!');
     } else if (prevTotal < 8 && now >= 8) {
       this.sound.playUnlockLair();
-      this.showToast('⭐', "Ramandu's Island Unlocked!", '8 Treasures hunted! Face Aurelius, the Celestial Dragon King at the Utter East!');
+      this.showToast('⭐', 'Garden of the Hesperides Unlocked!', '8 Relics hunted! Face Python, Celestial Dragon King at the far Aegean!');
     }
   }
 
@@ -1411,7 +1411,7 @@ class NarniaGame {
       }
     }
 
-    // 2. Fallback: Respawn safely on Mainland Narnia (or Dawn Treader Pier if spot was unsafe)
+    // 2. Fallback: Respawn safely on Mainland Greece (or The Argo Pier if spot was unsafe)
     if (spot && spot.type === 'mainland' && !isInWater(spot.x, spot.y, this.time)) {
       this.state.player.x = spot.x;
       this.state.player.y = spot.y;
@@ -1419,17 +1419,17 @@ class NarniaGame {
       this.state.ship.y = SHIP_START.y;
       this.state.ship.angle = 0;
       this.state.standingIslandId = null;
-      return spot.label || 'Dawn Treader Pier';
+      return spot.label || 'The Argo Pier';
     }
 
-    // 3. Guaranteed safe default: Dawn Treader Pier!
+    // 3. Guaranteed safe default: The Argo Pier!
     this.state.player.x = 3295;
     this.state.player.y = 1848;
     this.state.ship.x = SHIP_START.x;
     this.state.ship.y = SHIP_START.y;
     this.state.ship.angle = 0;
     this.state.standingIslandId = null;
-    return 'Dawn Treader Pier';
+    return 'The Argo Pier';
   }
 
   triggerGameOver(icon, title, reason) {
@@ -1446,15 +1446,15 @@ class NarniaGame {
     document.getElementById('gameOverTitle').textContent = title;
     document.getElementById('gameOverReason').textContent = reason;
     document.getElementById('gameOverStats').innerHTML = `
-      <div class="feature-pill">🏆 ${this.getTotalTreasures()} Treasures</div>
-      <div class="feature-pill">🐉 ${this.state.defeatedDragons.length} Dragons Slain</div>
+      <div class="feature-pill">🏆 ${this.getTotalTreasures()} Relics</div>
+      <div class="feature-pill">🐉 ${this.state.defeatedDragons.length} Monsters Slain</div>
       <div class="feature-pill">🏝️ ${this.state.discoveredIslands.length} Islands</div>
-      <div class="feature-pill">🌰 ${this.state.acornBalance} Acorns</div>
+      <div class="feature-pill">🪙 ${this.state.acornBalance} Drachmas</div>
     `;
     document.getElementById('gameOverModal').classList.add('visible');
   }
 
-  damageShipHull(amount = 1, reason = 'The Dawn Treader’s hull broke apart in the treacherous sea!') {
+  damageShipHull(amount = 1, reason = 'The Argo’s hull broke apart in the treacherous Aegean Sea!') {
     if (this.state.hullInvuln > 0 || this.state.gameOver) return;
     if (this.state.shieldTimer > 0) {
       this.sound.playShieldBlock();
@@ -1495,12 +1495,12 @@ class NarniaGame {
       this.triggerGameOver(
         '🐉 💔 ⚔️',
         'Defeated in Battle!',
-        'The dragon overwhelmed you! Unlock stronger Acorn Skills (K) or deflect fireballs with [F] and try again!'
+        'The mythic beast overwhelmed you! Unlock stronger Olympian Blessings (K) or deflect fireballs with [F] and try again!'
       );
     }
   }
 
-  // ==================== ACORN SKILLS SHOP MODAL ====================
+  // ==================== OLYMPIAN BLESSINGS SHOP MODAL ====================
 
   toggleSkills(forceState) {
     const next = typeof forceState === 'boolean' ? forceState : !this.state.skillsOpen;
@@ -1517,7 +1517,7 @@ class NarniaGame {
   }
 
   renderSkillsShop() {
-    document.getElementById('skillsAcornBalance').textContent = `🌰 ${this.state.acornBalance} Acorns Available`;
+    document.getElementById('skillsAcornBalance').textContent = `🪙 ${this.state.acornBalance} Drachmas Available`;
     const grid = document.getElementById('skillsGrid');
     grid.innerHTML = '';
 
@@ -1551,7 +1551,7 @@ class NarniaGame {
       if (!maxed) {
         const buyBtn = document.createElement('button');
         buyBtn.className = canAfford ? 'btn-primary btn-small' : 'btn-secondary';
-        buyBtn.textContent = canAfford ? `⚡ Unlock for ${cost} 🌰` : `Need ${cost} 🌰 Acorns`;
+        buyBtn.textContent = canAfford ? `⚡ Unlock for ${cost} 🪙` : `Need ${cost} 🪙 Drachmas`;
         buyBtn.disabled = !canAfford;
         if (!canAfford) buyBtn.style.opacity = '0.6';
         buyBtn.addEventListener('click', () => this.buySkill(sk, cost));
@@ -1576,7 +1576,7 @@ class NarniaGame {
     this.renderSkillsShop();
     this.updateHUD();
     this.saveGame();
-    this.showToast(sk.icon, `Skill Unlocked: ${sk.name}!`, sk.desc);
+    this.showToast(sk.icon, `Blessing Unlocked: ${sk.name}!`, sk.desc);
   }
 
   // ==================== MAP & JOURNAL ====================
@@ -1625,7 +1625,7 @@ class NarniaGame {
 
   renderJournalCards() {
     document.getElementById('voyageSummaryBadge').textContent =
-      `🐉 ${this.state.defeatedDragons.length} Dragons • 🏝️ ${this.state.discoveredIslands.length} Islands • 💎 ${this.state.collectedIslandTreasures.length} Loot`;
+      `🐉 ${this.state.defeatedDragons.length} Monsters • 🏝️ ${this.state.discoveredIslands.length} Islands • 💎 ${this.state.collectedIslandTreasures.length} Relics`;
 
     const grid = document.getElementById('treasureGrid');
     grid.innerHTML = '';
@@ -1640,13 +1640,13 @@ class NarniaGame {
         ? tr.story
         : revealed
         ? `🗺️ Clue: ${tr.clue}`
-        : '❓ Uncharted Mystery — Talk to friends across Narnia or visit Aslan to reveal this treasure’s Red X on your map!';
+        : '❓ Uncharted Mystery — Talk to Greek heroes across the land or visit Athena at Delphi to reveal this relic’s Red X on your map!';
 
       card.innerHTML = `
         <div class="treasure-card-top">
           <div class="treasure-card-title">
             <span class="treasure-card-icon">${found || revealed ? tr.icon : '❓'}</span>
-            <span>${found || revealed ? tr.name : 'Hidden Royal Treasure'}</span>
+            <span>${found || revealed ? tr.name : 'Hidden Sacred Relic'}</span>
           </div>
           <span class="treasure-status">${found ? '✓ Found!' : revealed ? 'On Map' : 'Secret'}</span>
         </div>
@@ -1675,9 +1675,9 @@ class NarniaGame {
     this.state.selectedIslandId = null;
     this.state.selectedLandmarkId = '__ship__';
     document.getElementById('lmIcon').textContent = '⛵';
-    document.getElementById('lmName').textContent = 'The Dawn Treader';
-    document.getElementById('lmDesc').textContent = 'Your royal Narnian sailing ship! Board her to sail infinitely across the Eastern Sea!';
-    document.getElementById('btnFastTravel').textContent = '⛵ Board Ship Now';
+    document.getElementById('lmName').textContent = 'The Argo';
+    document.getElementById('lmDesc').textContent = 'Jason’s legendary Greek trireme! Board her to sail past the Clashing Rocks across the infinite Aegean Sea!';
+    document.getElementById('btnFastTravel').textContent = '⛵ Board The Argo';
     document.getElementById('btnFastTravel').classList.remove('hidden');
     document.getElementById('landmarkCard').classList.remove('hidden');
   }
@@ -1724,7 +1724,7 @@ class NarniaGame {
           this.state.selectedIslandId = null;
           document.getElementById('lmIcon').textContent = '🔒';
           document.getElementById('lmName').textContent = `${isl.sizeLabel} (Sealed)`;
-          document.getElementById('lmDesc').textContent = `Hunt ${isl.requiredTreasures} Total Treasures to break the sea barrier (You have ${this.getTotalTreasures()}/${isl.requiredTreasures}).`;
+          document.getElementById('lmDesc').textContent = `Hunt ${isl.requiredTreasures} Total Relics to break Poseidon’s sea barrier (You have ${this.getTotalTreasures()}/${isl.requiredTreasures}).`;
           document.getElementById('btnFastTravel').classList.add('hidden');
           document.getElementById('landmarkCard').classList.remove('hidden');
           return;
@@ -1738,7 +1738,7 @@ class NarniaGame {
           const lairTxt = isl.lair
             ? this.state.defeatedDragons.includes(isl.lair.dragon.id)
               ? ' • 🐉 Lair Cleared'
-              : ` • 🐉 Lv.${isl.tier} Dragon Lair`
+              : ` • 🐉 Lv.${isl.tier} Monster Lair`
             : '';
           document.getElementById('lmIcon').textContent = '🏝️';
           document.getElementById('lmName').textContent = isl.name;
@@ -1785,7 +1785,7 @@ class NarniaGame {
         y: 1848,
         shipX: SHIP_START.x,
         shipY: SHIP_START.y,
-        label: 'Dawn Treader Pier'
+        label: 'The Argo Pier'
       };
     }
     this.state.inBoat = true;
@@ -1796,7 +1796,7 @@ class NarniaGame {
     this.sound.playBoardShip();
     this.spawnBurst(this.state.ship.x, this.state.ship.y - 20, '#fde047', 24);
     this.updateHUD();
-    this.showToast('⛵', 'Aboard the Dawn Treader!', 'Sail east to discover infinite Dragon Islands!');
+    this.showToast('⛵', 'Aboard The Argo!', 'Brave the Clashing Rocks & sail east across the infinite Aegean Sea!');
     this.saveGame();
   }
 
@@ -1809,7 +1809,12 @@ class NarniaGame {
     this.state.pinchWarning = 0;
     this.sound.playAnchor();
     this.spawnBurst(landing.x, landing.y, '#fef08a', 20);
-    if (landing.label === 'Dawn Treader Pier' || landing.label === 'Cair Paravel Shore') {
+    const isHomePort =
+      landing.label === 'The Argo Pier' ||
+      landing.label === 'Iolcus Shore' ||
+      landing.label === 'Dawn Treader Pier' ||
+      landing.label === 'Cair Paravel Shore';
+    if (isHomePort) {
       this.state.ship.hull = this.state.ship.maxHull || 3;
     }
     if (landing.island) this.discoverIslandIfNew(landing.island);
@@ -1817,9 +1822,9 @@ class NarniaGame {
     this.showToast(
       '⚓',
       `Landed at ${landing.label}!`,
-      landing.label === 'Dawn Treader Pier'
-        ? 'Ship Hull repaired to full! Explore Cair Paravel or sail back out anytime!'
-        : 'Find the 🗝️ Key to unlock the Dragon Lair & dig Red X treasure!'
+      isHomePort
+        ? 'The Argo Hull repaired to full! Explore Harbor of Iolcus or sail back out anytime!'
+        : 'Find the 🗝️ Key to unlock the Monster Lair & dig Red X mythic relics!'
     );
     this.saveGame();
   }
@@ -1833,7 +1838,7 @@ class NarniaGame {
     this.showToast(
       '🏝️',
       `New Island Discovered: ${isl.name}!`,
-      `${isl.biome.label} (Danger Lv.${isl.tier}) — Hunt its Key & Dragon Lair!`
+      `${isl.biome.label} (Danger Lv.${isl.tier}) — Hunt its Key & Monster Lair!`
     );
     this.saveGame();
   }
@@ -1953,7 +1958,7 @@ class NarniaGame {
       this.state.activeDialogue = {
         npc,
         lines: [
-          `Hail, brave explorer! Welcome to this legendary isle of Narnia!`,
+          `Hail, brave hero! Welcome to this mythic island of the Aegean Sea!`,
           npc.legendaryHint
         ],
         index: 0,
@@ -1966,7 +1971,7 @@ class NarniaGame {
 
     if (npc.islandName) {
       const nextIsl = findNearestUndiscoveredIsland(npc.x, npc.y, this.state.discoveredIslands);
-      let dirText = 'further east across the Great Eastern Sea';
+      let dirText = 'further east across the Aegean Sea';
       if (nextIsl) {
         const dx = nextIsl.cx - npc.x;
         const dy = nextIsl.cy - npc.y;
@@ -1977,9 +1982,9 @@ class NarniaGame {
       this.state.activeDialogue = {
         npc,
         lines: [
-          `Ahoy, brave dragon-slayer! Welcome to ${npc.islandName}!`,
-          `Find the hidden 🗝️ Lair Key on this island to unlock the Dragon Lair, battle the dragon with [F], and win big Star Acorn rewards!`,
-          `When you’re ready for tougher dragons, sail ${dirText} — I’ve pinned a brand-new uncharted island on your Sea Chart!`
+          `Ahoy, brave Argonaut! Welcome to ${npc.islandName}!`,
+          `Find the hidden 🗝️ Lair Key on this island to unlock the Monster Lair, fight with [F], and win big Golden Drachma rewards!`,
+          `When you’re ready for tougher monsters, sail ${dirText} — I’ve pinned a brand-new uncharted Greek island on your Aegean Chart!`
         ],
         index: 0,
         firstTime: !this.state.talkedNpcs.includes(npc.id),
@@ -2040,9 +2045,9 @@ class NarniaGame {
           this.sound.playTreasureFanfare();
           this.spawnBurst(this.state.player.x, this.state.player.y - 20, '#facc15', 30);
           const names = {
-            shovel: ['⛏️', "Explorer's Shovel!", 'Walk to any Red X mound and press SPACE to dig!'],
-            lantern: ['🏮', 'Warm Narnian Lantern!', 'Melts frozen chests & lights Crystal Braziers!'],
-            spyglass: ['🔭', 'Golden Spyglass!', 'All hidden Royal Treasures & Friends are now marked on your Map!']
+            shovel: ['⛏️', "Hero's Bronze Shovel!", 'Walk to any Red X mound and press SPACE to dig!'],
+            lantern: ['🏮', "Hephaestus's Forge Torch!", 'Melts Boreas ice chests & lights Olympic Braziers!'],
+            spyglass: ['🔭', "Athena's Owl Spyglass!", 'All hidden Sacred Relics & Greek heroes are now marked on your Map!']
           };
           const [icon, title, desc] = names[npc.givesTool];
           this.showToast(icon, `Received: ${title}`, desc);
@@ -2081,9 +2086,9 @@ class NarniaGame {
       const count = this.state.activatedRunes.length;
       if (count >= 3) {
         this.sound.playDiscoverLandmark();
-        this.showToast('🔮', 'All 3 Arcane Runes Lit!', 'Coriakin’s Spellbook chest is now UNLOCKED!');
+        this.showToast('🔮', 'All 3 Spell Runes Lit!', 'Circe’s Spellbook chest is now UNLOCKED!');
       } else {
-        this.showToast('🔮', `${r.label} Activated (${count}/3)!`, `Light ${3 - count} more Arcane Rune(s) on Magician’s Island!`);
+        this.showToast('🔮', `${r.label} Activated (${count}/3)!`, `Light ${3 - count} more Spell Rune(s) on Circe’s Island!`);
       }
       this.saveGame();
       return;
@@ -2098,9 +2103,9 @@ class NarniaGame {
       const count = this.state.litDarkBeacons.length;
       if (count >= 4) {
         this.sound.playDiscoverLandmark();
-        this.showToast('🌟', 'The Shadow Mist Is Banished!', 'All 4 Starlight Beacons glow bright! The Albatross Feather chest is UNLOCKED!');
+        this.showToast('🌟', 'Tartarus Shadow Mist Banished!', 'All 4 Starlight Beacons glow bright! The Winged Feather of Hermes chest is UNLOCKED!');
       } else {
-        this.showToast('🌟', `Beacon Lit (${count}/4)!`, `The darkness pulls back! Light ${4 - count} more Starlight Beacon(s)!`);
+        this.showToast('🌟', `Beacon Lit (${count}/4)!`, `The Underworld mist pulls back! Light ${4 - count} more Starlight Beacon(s)!`);
       }
       this.saveGame();
       return;
@@ -2111,17 +2116,17 @@ class NarniaGame {
       if (this.state.collectedIslandTreasures.includes(tr.id)) return;
       if (tr.requiresRunes && this.state.activatedRunes.length < 3) {
         this.sound.playBarrierBounce();
-        this.showToast('🔮', 'Sealed by Arcane Magic!', `Activate all 3 Magic Runes on Magician’s Island (${this.state.activatedRunes.length}/3)!`);
+        this.showToast('🔮', 'Sealed by Circe’s Magic!', `Activate all 3 Spell Runes on Circe’s Island (${this.state.activatedRunes.length}/3)!`);
         return;
       }
       if (tr.requiresSunPillars && !this.state.sunPillarsSolved) {
         this.sound.playBarrierBounce();
-        this.showToast('☀️', 'Sealed by Goldwater Magic!', 'Strike all 3 Sun Pillars quickly with your Sword [F] or Bolt [1]!');
+        this.showToast('☀️', 'Sealed by Midas Magic!', 'Strike all 3 Helios Sun Pillars quickly with your Sword [F] or Thunderbolt [1]!');
         return;
       }
       if (tr.requiresBeacons && this.state.litDarkBeacons.length < 4) {
         this.sound.playBarrierBounce();
-        this.showToast('🌑', 'Sealed by Shadow Mist!', `Light all 4 Starlight Beacons on The Dark Island (${this.state.litDarkBeacons.length}/4)!`);
+        this.showToast('🌑', 'Sealed by Tartarus Mist!', `Light all 4 Starlight Beacons on the Isle of Tartarus (${this.state.litDarkBeacons.length}/4)!`);
         return;
       }
       const prevTotal = this.getTotalTreasures();
@@ -2132,7 +2137,7 @@ class NarniaGame {
       this.sound.playTreasureFanfare();
       this.spawnBurst(tr.x, tr.y - 10, '#facc15', 38);
       this.spawnBurst(tr.x, tr.y - 10, '#67e8f9', 18);
-      this.showToast(tr.icon, `Island Treasure: ${tr.name}!`, `${tr.story} (+2 🌰 Acorns & Full Hearts!)`);
+      this.showToast(tr.icon, `Mythic Relic: ${tr.name}!`, `${tr.story} (+2 🪙 Drachmas & Full Hearts!)`);
       this.checkTreasureMilestones(prevTotal);
       this.updateHUD();
       this.saveGame();
@@ -2149,7 +2154,7 @@ class NarniaGame {
         this.spawnBurst(ch.x, ch.y - 20, ch.color, 22);
         if (this.state.chimeProgress >= 3) {
           this.sound.playDiscoverLandmark();
-          this.showToast('🔔', 'Chime Melody Complete!', 'Susan’s Ivory Horn chest is unlocked!');
+          this.showToast('🔔', 'Apollo’s Melody Complete!', 'The Silver Bow of Artemis chest is unlocked!');
         } else {
           this.showToast('🔔', `${ch.name} Rang!`, `Now ring Chime #${expected + 1}!`);
         }
@@ -2169,7 +2174,7 @@ class NarniaGame {
       if (this.state.litBraziers.includes(br.id)) return;
       if (!this.state.tools.includes('lantern')) {
         this.sound.playWindBump();
-        this.showToast('❄️', 'Too Frozen to Light!', 'Visit Mr. Beaver at Beaver’s Dam for his Warm Lantern!');
+        this.showToast('❄️', 'Too Frozen to Light!', 'Visit Hephaestus at Hephaestus’s Crossing for his Forge Torch!');
         return;
       }
       this.state.litBraziers.push(br.id);
@@ -2178,9 +2183,9 @@ class NarniaGame {
       const count = this.state.litBraziers.length;
       if (count >= 3) {
         this.sound.playDiscoverLandmark();
-        this.showToast('🔥', 'All 3 Braziers Lit!', 'The Crown of Cair Paravel is unlocked!');
+        this.showToast('🔥', 'All 3 Olympic Braziers Lit!', 'The Laurel Crown of Zeus is unlocked!');
       } else {
-        this.showToast('🔥', `Brazier Lit (${count} / 3)!`, `Light ${3 - count} more Crystal Brazier(s)!`);
+        this.showToast('🔥', `Brazier Lit (${count} / 3)!`, `Light ${3 - count} more Olympic Brazier(s)!`);
       }
       this.saveGame();
       return;
@@ -2191,7 +2196,7 @@ class NarniaGame {
       if (tr.method === 'dig') {
         if (!this.state.tools.includes('shovel')) {
           this.sound.playWindBump();
-          this.showToast('⛏️', 'Need a Shovel!', 'Talk to Mr. Tumnus or board the Dawn Treader to get a Shovel!');
+          this.showToast('⛏️', 'Need a Shovel!', 'Talk to Chiron or board The Argo to get a Shovel!');
           return;
         }
         this.sound.playDig();
@@ -2199,7 +2204,7 @@ class NarniaGame {
       } else if (tr.method === 'thaw') {
         if (!this.state.tools.includes('lantern')) {
           this.sound.playWindBump();
-          this.showToast('❄️', 'Frozen Solid!', 'Talk to Mr. Beaver for his Warm Narnian Lantern!');
+          this.showToast('❄️', 'Frozen Solid!', 'Talk to Hephaestus for his blazing Forge Torch!');
           return;
         }
         this.sound.playThaw();
@@ -2207,14 +2212,14 @@ class NarniaGame {
       } else if (tr.method === 'chimes') {
         if (this.state.chimeProgress < 3) {
           this.sound.playWindBump();
-          this.showToast('🔔', 'Sealed by Music!', 'Ring the 3 Forest Chimes in order: 1 → 2 → 3!');
+          this.showToast('🔔', 'Sealed by Apollo’s Music!', 'Ring the 3 Lyre Chimes in order: 1 → 2 → 3!');
           return;
         }
         this.collectTreasure(tr);
       } else if (tr.method === 'braziers') {
         if (this.state.litBraziers.length < 3) {
           this.sound.playWindBump();
-          this.showToast('❄️', 'Sealed by Frost!', `Light all 3 Crystal Braziers (${this.state.litBraziers.length}/3 lit)!`);
+          this.showToast('❄️', 'Sealed by Boreas Frost!', `Light all 3 Olympic Braziers (${this.state.litBraziers.length}/3 lit)!`);
           return;
         }
         this.collectTreasure(tr);
@@ -2235,7 +2240,7 @@ class NarniaGame {
 
     this.sound.playTreasureFanfare();
     this.spawnBurst(tr.x, tr.y - 10, '#facc15', 42);
-    this.showToast(tr.icon, `Royal Treasure: ${tr.name}!`, `${tr.story} (+3 🌰 Acorns & Full Hearts!)`);
+    this.showToast(tr.icon, `Sacred Relic: ${tr.name}!`, `${tr.story} (+3 🪙 Drachmas & Full Hearts!)`);
     this.checkTreasureMilestones(prevTotal);
     this.updateHUD();
     this.saveGame();
@@ -2250,10 +2255,10 @@ class NarniaGame {
   showVictoryModal() {
     this.sound.playVictory();
     document.getElementById('victoryStats').innerHTML = `
-      <div class="feature-pill">👑 6 / 6 Royal Treasures</div>
-      <div class="feature-pill">🐉 ${this.state.defeatedDragons.length} Dragons Defeated</div>
-      <div class="feature-pill">🏝️ ${this.state.discoveredIslands.length} Islands Explored</div>
-      <div class="feature-pill">💎 ${this.state.collectedIslandTreasures.length} Sea Treasures</div>
+      <div class="feature-pill">👑 6 / 6 Sacred Relics</div>
+      <div class="feature-pill">🐉 ${this.state.defeatedDragons.length} Monsters Defeated</div>
+      <div class="feature-pill">🏝️ ${this.state.discoveredIslands.length} Greek Islands</div>
+      <div class="feature-pill">💎 ${this.state.collectedIslandTreasures.length} Aegean Relics</div>
     `;
     document.getElementById('victoryModal').classList.add('visible');
   }
@@ -2308,9 +2313,9 @@ class NarniaGame {
     const py = this.state.inBoat ? this.state.ship.y : this.state.player.y;
     const reg = getRegionAt(px, py, this.time);
 
-    document.getElementById('regionName').textContent = this.state.inBoat ? '⛵ Great Eastern Sea' : reg.name;
+    document.getElementById('regionName').textContent = this.state.inBoat ? '⛵ The Aegean Sea' : reg.name;
     document.getElementById('regionSub').textContent = this.state.inBoat
-      ? 'Watch out for Moving Islands, Whirlpools & Sealed Isles!'
+      ? 'Dodge the Clashing Rocks, Sea Serpents & Charybdis Whirlpools!'
       : reg.subtitle;
 
     // Hearts bar & Ship Hull bar
@@ -2538,7 +2543,7 @@ class NarniaGame {
               this.showToast(
                 '🔒',
                 `${lockedIsl.sizeLabel} Sealed!`,
-                `Hunt ${lockedIsl.requiredTreasures} Total Treasures to unlock this bigger island (You have ${totalTreasures}/${lockedIsl.requiredTreasures})!`
+                `Hunt ${lockedIsl.requiredTreasures} Total Relics to break Poseidon’s barrier (You have ${totalTreasures}/${lockedIsl.requiredTreasures})!`
               );
             }
           }
@@ -2591,7 +2596,7 @@ class NarniaGame {
             this.state.player.y = this.state.ship.y;
           }
           if (d < 34) {
-            this.damageShipHull(1, 'A roaring Ocean Whirlpool pulled the Dawn Treader under!');
+            this.damageShipHull(1, 'A roaring Charybdis Whirlpool pulled The Argo under!');
             // Fling ship slightly out of the eye if survived
             if (!this.state.gameOver) {
               const outA = toCenter + Math.PI;
@@ -2654,18 +2659,18 @@ class NarniaGame {
       const hasMovingContact = contacts.some(c => c.isMoving);
 
       if (contacts.length >= 2 && hasMovingContact) {
-        // STUCK / CRUSHED BETWEEN TWO ISLANDS!
+        // STUCK / CRUSHED BETWEEN THE CLASHING ROCKS!
         this.state.pinchWarning = 0.45;
         this.state.pinchTimer += dt;
         if (this.state.pinchTimer < 0.08) {
           this.sound.playHullCreak();
-          this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ STUCK BETWEEN ISLANDS!', '#ef4444');
+          this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ CRUSHED BY CLASHING ROCKS!', '#ef4444');
         }
         if (this.state.pinchTimer >= 0.28) {
           this.triggerGameOver(
-            '💥 🏝️ ⛵ 🏝️',
+            '💥 🪨 ⛵ 🪨',
             'Shipwrecked!',
-            'The Dawn Treader got stuck and crushed between two moving islands! Time your sailing carefully through the moving channels!'
+            'The Argo was trapped and crushed between the Clashing Rocks (Symplegades)! Time your voyage carefully as the sea-cliffs part!'
           );
           return;
         }
@@ -2679,20 +2684,20 @@ class NarniaGame {
           this.state.player.x = px;
           this.state.player.y = py;
           this.state.pinchTimer = Math.max(0, this.state.pinchTimer - dt);
-          if (c.closing) this.damageShipHull(1, 'A moving island smashed the Dawn Treader’s hull!');
+          if (c.closing) this.damageShipHull(1, 'A Clashing Rock slammed into The Argo’s hull!');
         } else {
           // Pinned with nowhere to float!
           this.state.pinchWarning = 0.45;
           this.state.pinchTimer += dt;
           if (this.state.pinchTimer < 0.08) {
             this.sound.playHullCreak();
-            this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ CRUSHING!', '#ef4444');
+            this.spawnFloatingText(this.state.ship.x, this.state.ship.y - 54, '⚠️ CLASHING ROCKS CRUSHING!', '#ef4444');
           }
           if (this.state.pinchTimer >= 0.28) {
             this.triggerGameOver(
-              '💥 🏝️ ⛵ 🏝️',
+              '💥 🪨 ⛵ 🪨',
               'Shipwrecked!',
-              'The Dawn Treader got stuck and crushed between two moving islands with nowhere to escape!'
+              'The Argo got crushed by the Clashing Rocks (Symplegades) with nowhere to escape!'
             );
             return;
           }
@@ -2848,13 +2853,13 @@ class NarniaGame {
         }
       }
 
-      // Mainland & Island Star Acorns
+      // Mainland & Island Golden Drachmas
       const collectAcorn = (ac) => {
         this.state.collectedAcorns.push(ac.id);
         this.state.acornBalance += 1;
         this.sound.playCoin();
         this.spawnBurst(ac.x, ac.y, '#fbbf24', 16);
-        this.spawnFloatingText(ac.x, ac.y - 20, '+1 🌰', '#fde047');
+        this.spawnFloatingText(ac.x, ac.y - 20, '+1 🪙', '#fde047');
         this.updateHUD();
         this.saveGame();
       };
@@ -3053,7 +3058,7 @@ class NarniaGame {
         if (isInWater(nx, ny, this.time)) { srp.x = nx; srp.y = ny; }
 
         if (dist < 48) {
-          this.damageShipHull(1, `${srp.name} rammed the Dawn Treader!`);
+          this.damageShipHull(1, `${srp.name} rammed The Argo!`);
         }
 
         srp.fireCooldown -= dt;
@@ -3125,7 +3130,7 @@ class NarniaGame {
             this.spawnFloatingText(curX, curY - 46, 'REFLECT!', '#fde047');
           } else {
             if (this.state.inBoat && pr.hitsShip) {
-              this.damageShipHull(1, 'A Narnian Sea Serpent blasted the Dawn Treader!');
+              this.damageShipHull(1, 'An Aegean Sea Serpent blasted The Argo!');
             } else {
               this.damagePlayer(pr.damage);
             }
@@ -3186,8 +3191,8 @@ class NarniaGame {
       let bestD = 88;
       const shipDist = Math.hypot(curX - this.state.ship.x, curY - this.state.ship.y);
       if (shipDist < 135) {
-        best = { type: 'board_ship', data: null, x: this.state.ship.x, y: this.state.ship.y, prompt: 'Sail the Dawn Treader! ⛵' };
-        boatBtn.textContent = '⛵ Sail Dawn Treader (SPACE)';
+        best = { type: 'board_ship', data: null, x: this.state.ship.x, y: this.state.ship.y, prompt: 'Sail The Argo! ⛵' };
+        boatBtn.textContent = '⛵ Sail The Argo (SPACE)';
         boatBtn.classList.remove('hidden');
       } else {
         boatBtn.classList.add('hidden');
@@ -3288,7 +3293,7 @@ class NarniaGame {
     this.state.camera.y += (curY - viewH / 2 - this.state.camera.y) * Math.min(1, dt * 8);
 
     const reg = getRegionAt(curX, curY, this.time);
-    const expectedTitle = this.state.inBoat ? '⛵ Great Eastern Sea' : reg.name;
+    const expectedTitle = this.state.inBoat ? '⛵ The Aegean Sea' : reg.name;
     if (document.getElementById('regionName').textContent !== expectedTitle) {
       this.updateHUD();
     }
